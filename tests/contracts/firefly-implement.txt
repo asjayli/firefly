@@ -113,6 +113,15 @@
 +output: the change returns to `firefly-propose` for the planner to split the mapping
 # The completion gate: no completion language while work or the verdict is outstanding.
 +output: Never use completion language or a final delivery format while
+# The final report and the implementer's reply list what is not done before
+# what is done, in one format.
++output: before what is integrated, in the same format
++output: Undone / partial / blocked:
++output: What is not done, partly done or blocked: each item with its status and the
+# A reply that lists something undone is not DONE; a count names what it counts.
++output: a reply that lists any of them under `DONE` is read as `DONE_WITH_CONCERNS`
++output: a count names what it counts
++output: a sampled result names its sample and its population
 
 # Ticks: at integration; a tick, like an appended row, is not part of the candidate snapshot.
 +output: the controller ticks the items of a task group at once, as soon as that group is integrated on the target baseline
@@ -187,6 +196,9 @@
 +stop: never clean the worktree
 +stop: No mandate in force covers the delivery
 +stop: Never resend blindly
+# An environmental blocker is reported when it is established, not once the
+# recovery paths have run out.
++stop: an environmental blocker is reported when it is established
 
 # Continuous execution: failures are inputs; only four things end the skill.
 +stop: a first failing check are diagnostic inputs, not requests for a decision

@@ -108,6 +108,7 @@ Return this form. Every line is present; an empty list is written `none`.
       - [P0] <scenario> <check> <file:line>: <what is wrong>. <why it matters>. <evidence>
     Checks to rerun: <names, for RECHECK>
     Missing evidence: <what, for INSUFFICIENT_EVIDENCE>
+    Unlock options: <for an environmental blocker: action — consequence (authorized by …); …, or none>
     Next owner: <role>
 
 A return without the package identity, with a value outside the four, with an `ACCEPT` that lacks its reservation list, with a `REVISE` that carries no `REVISE` finding, or without its report on each prior finding of the package is not a verdict. The controller counts it as a failed dispatch.
@@ -184,6 +185,7 @@ The return form it uses:
       - <unverified item | uncovered input | non-blocking finding>: <text> (touches-required: <yes|no>)
     Outputs that cannot be kept, and the invariants they break: <list, for REVISE>
     Missing evidence: <what, for INSUFFICIENT_EVIDENCE>
+    Unlock options: <for an environmental blocker: action — consequence (authorized by …); …, or none>
     Next owner: <role>
 
 A return without the package identity, with a value outside the three, with an `ACCEPT` that lacks its reservation list or one of its lists, or with an item marked `touches-required: yes` under `ACCEPT` is not a return the controller can act on. The controller counts it as a failed dispatch.

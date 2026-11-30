@@ -89,6 +89,7 @@ A conclusion that exists only in the conversation is not a handoff fact. Write e
 - **Scenario conclusion.** The reviewer aggregates the checks and branches of the scenario and takes the worst status. The order is `fail` > `unverified` > `pass`. `not-applicable` does not take part in the comparison.
 - `not-applicable` cannot be used for a required scenario. A required scenario must get a conclusion; an exemption states its approved scope and substitute evidence.
 - When every check of a non-required scenario is `not-applicable`, the scenario conclusion is `not-applicable` with the rule noted.
+- **What a `pass` establishes.** A required outcome is finished when the result is usable, not when it exists. An `Expected` states a result that opens, verifies or runs, or one retrieved and confirmed by opening, verifying or running it. A file on disk, a command that returned zero without the agreed check that reads its result, and an earlier run a later state can undo establish nothing on their own.
 
 ## Write on produce
 

@@ -4,9 +4,11 @@
 
 | 文件 | 守什么 | 外部桩 | 耗时 |
 |---|---|---|---|
+| `test-acceptance-cases.sh` | 验收用例的形状：数量、位置、值集合与 `must_not` 动词 | 无桩 | ~1s |
 | `test-autonomous-workflow.sh` | 主控与各技能的自治契约（总控 v2、think/verify-web/archive 段） | 无桩 | ~4s |
 | `test-bootstrap-project.sh` | bootstrap-project.sh 行为 | 假 OpenSpec | ~1s |
 | `test-chinese-openspec-workflow.sh` | 中文 OpenSpec 流程 | 无桩 | ~1s |
+| `test-continuation.sh` | 结束门禁、派发恢复与状态回答的决定脚本；记录器的派发行 | 临时 git 仓库 | ~3s |
 | `test-draw-helper.sh` | firefly diagram 脚本行为 | 无桩 | ~1s |
 | `test-draw-skills.sh` | firefly-draw/mermaid 技能文本契约 | 无桩 | ~1s |
 | `test-firefly-command.sh` | firefly CLI 子命令与 doctor 分发 | 桩 doctor | ~1s |
@@ -25,5 +27,5 @@
 | `test-validate-openspec-cn.sh` | 中文严格校验适配器 | 临时项目 | ~2s |
 
 - 锚点格式见 `tests/contracts/README.md`；`tests/cases/` 下是被 source 的用例体（`moved-scripts.sh`、`snapshot-retention.sh`、`boundary-cases.sh`），不单独运行。
-- `tests/acceptance/`（阶段 14 建）：52 条桌面重放用例。
+- `tests/acceptance/`（阶段 14 建）：54 条桌面重放用例。
 - `tests/lib.sh`：共享断言与临时目录清理。

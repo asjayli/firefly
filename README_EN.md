@@ -19,6 +19,7 @@ firefly turns each user mandate into an acceptable deliverable: an investigation
 - Turns a mandate into an acceptable deliverable: four commissioning entries (find out why / propose without implementing / implement the approved design / review this candidate), each with a fixed terminal condition and evidence requirements.
 - Treats subcommands as the authorization boundary: a named entry such as `firefly think` or `firefly implement <change>` enters that capability's skill directly; the command name fixes the terminal condition and grants no unrelated effects — an investigation is never upgraded to edits.
 - Provides 23 skills plus a set of runtime subcommands (`init` / `doctor` / `repair` / `validate` / `tasks` / `diagram` / `snapshot` / `record`), and manages installation, health checks and repair of the global managed assets.
+- Answers a status question as its reverse: asked whether everything is done, it reconciles every required condition, runs again the checks that can establish them, opens the answer with the count and lists every unfinished or blocked item before any finished one; an environmental blocker is reported as soon as it is established, with the options that unlock it.
 
 ### What firefly does not do
 

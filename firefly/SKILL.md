@@ -50,7 +50,9 @@ At the entry to a workflow with write authority, record the mandate with `firefl
 
 **Child agents.** Use the host's delegation and waiting tools. Track every in-scope child through its result. Handle recoverable failures, continue the workflow after each return, and keep waiting while in-scope children remain active. Follow the [continuation rules](references/continuation.md) for timeouts, resumption and retiring a dispatch. Stop only at the terminal condition, an explicit interruption, or a valid escalation. The independent reviewer must use a fresh context and must not have produced the candidate.
 
-**Status reports.** Any progress report states the running agents, the current phase and the next gate. A status report is not completion: never use completion language or a final delivery format while an implementation task remains unchecked or in progress.
+**Status questions.** Asked whether work is all done — in whole or in part, in a yes-or-no or an all-words form — answer as its reverse: what is not finished and where it is stuck. Run the [status check](references/continuation.md#answer-a-status-question) before answering: reconcile every required condition against the records, check again every condition a check can establish, and give the count, then every unfinished item, before any finished one. A status question grants no write and is not an interruption: after the answer, continue as the finish gate decides.
+
+**Status reports.** Any progress report states the running agents, the current phase and the next gate. A progress report written after an environmental blocker is established opens with that blocker and the options that unlock it ([continuation rules](references/continuation.md#continue-around-a-blocked-path)). A status report is not completion: never use completion language or a final delivery format while an implementation task remains unchecked or in progress.
 
 ## Inputs
 
@@ -198,7 +200,8 @@ The handoffs between the controller and each skill follow the table under `### W
 - required evidence is unavailable under existing authority, tools or environment;
 - retries make no progress, such as a repair loop with no verifiable progress;
 - the next effect requires new authority: external transmission, launch, destructive removal;
-- a promise has to change and requires its owner's decision.
+- a promise has to change and requires its owner's decision;
+- an environmental blocker is established — a network, a permission, a quota or a resource the mandate cannot supply: it is reported at once with what unlocks it, and the gate decides the path ([continuation rules](references/continuation.md#continue-around-a-blocked-path)).
 
 Automatic execution of the escalated work stops: no verdict or approval is inferred in the owner's place.
 

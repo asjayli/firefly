@@ -220,10 +220,13 @@ a new candidate: fix it again and rerun the acceptance commands.
 
 Write the full report to [REPORT_FILE]:
 
+- What is not done, partly done or blocked: each item with its status and the
+  evidence, listed before what is done
 - What you implemented, or what you attempted
 - The candidate snapshot: the SHA "<skill-root>/scripts/firefly.sh" snapshot worktree
   printed after your last edit
-- Checks actually run: each command, its exit code and where its output is saved
+- Checks actually run: each command, its exit code and where its output is saved;
+  a sampled result follows the worker instructions
 - Results and deviations: anything that departs from the brief, such as scope, a check
   that could not run, a check left failing as an existing failure of the baseline, or
   an assumption you made
@@ -239,6 +242,7 @@ Write the full report to [REPORT_FILE]:
 
 Then reply with only these lines (under 15; the detail stays in the report file):
 
+- Undone / partial / blocked: <each item with its status, or none>
 - Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 - Candidate snapshot: the SHA, or `none` with the reason
 - Commits: short SHA + subject, or `none` with the authorization or branch-policy reason

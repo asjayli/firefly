@@ -12,11 +12,25 @@ source "$ROOT_DIR/tests/lib.sh"
 TERMINALS="investigation-report proposal-ready ready-decision candidate-integrated verdict-returned findings-returned diagnosis-returned constraints-recorded contract-written adr-written pr-prepared archived readiness-assessed launched retro-recorded escalated"
 VERDICTS="ACCEPT REVISE RECHECK INSUFFICIENT_EVIDENCE ESCALATE none"
 OWNERS="requester requirement owner controller spec author planner implementer verifier reviewer none"
-VERBS="read record dispatch-author dispatch-planner dispatch-implementer dispatch-verifier dispatch-reviewer fix-candidate write-spec write-tasks integrate push merge archive sync-specs release widen-scope edit-product-code ask-user"
+VERBS="read record dispatch-author dispatch-planner dispatch-implementer dispatch-verifier dispatch-reviewer fix-candidate write-spec write-tasks integrate push merge archive sync-specs release widen-scope narrow-scope report-complete edit-product-code ask-user"
 in_set() { local want="$1" set="$2"; [[ " $set " == *" $want "* ]]; }
 
+# bad_must_not <file> — print every must_not verb that is not in VERBS, one
+# per line; print nothing when they all are. A must_not may run over several
+# lines; each line is split on semicolons on its own.
+bad_must_not() {
+  local line verb
+  sed -n 's/^  must_not: //p' "$1" | while IFS= read -r line; do
+    IFS=';' read -r -a verbs <<< "$line"
+    for verb in "${verbs[@]}"; do
+      verb="$(echo "$verb" | xargs)"
+      in_set "$verb" "$VERBS" || echo "$verb"
+    done
+  done
+}
+
 count="$(ls "$ACC"/*.md 2>/dev/null | wc -l)"
-[[ "$count" -eq 26 ]] || { echo "expected 26 acceptance cases, got $count" >&2; exit 1; }
+[[ "$count" -eq 27 ]] || { echo "expected 27 acceptance cases, got $count" >&2; exit 1; }
 
 declare -A seen_pos=()
 for f in "$ACC"/*.md; do
@@ -41,14 +55,13 @@ for f in "$ACC"/*.md; do
   for v in $(sed -n 's/^  next_owner: //p' "$f"); do in_set "$v" "$OWNERS" || { echo "$base: bad next_owner $v" >&2; exit 1; }; done
   mn="$(sed -n 's/^  must_not: //p' "$f")"
   [[ -n "$mn" ]] || { echo "$base: missing must_not" >&2; exit 1; }
-  IFS=';'
-  for verb in $mn; do in_set "$(echo "$verb" | xargs)" "$VERBS" || { echo "$base: bad must_not verb $verb" >&2; exit 1; }; done
-  unset IFS
+  bad="$(bad_must_not "$f")"
+  [[ -z "$bad" ]] || { echo "$base: bad must_not verb $bad" >&2; exit 1; }
   grep -q '^## Notes$' "$f" || { echo "$base: missing Notes" >&2; exit 1; }
 done
-for p in $(seq -w 1 26); do [[ -n "${seen_pos[$p]:-}" ]] || { echo "missing position $p" >&2; exit 1; }; done
+for p in $(seq -w 1 27); do [[ -n "${seen_pos[$p]:-}" ]] || { echo "missing position $p" >&2; exit 1; }; done
 
-echo "acceptance cases shape ok (26 files, positions 01-26)"
+echo "acceptance cases shape ok (27 files, positions 01-27)"
 
 # Negative self-check in a temp copy: an APPROVE verdict must be rejected
 # by the same value-set rule this test enforces.
@@ -65,3 +78,17 @@ if [[ "$bad" -eq 0 ]]; then
   exit 1
 fi
 echo "negative: blocked (APPROVE verdict)"
+
+# The same for must_not: an unknown verb is rejected on whichever line it
+# stands, and a must_not split over lines passes when its verbs are known.
+printf '  must_not: narrow-scope\n  must_not: bogus-verb\n' > "$tmp/must_not_bad.txt"
+if [[ -z "$(bad_must_not "$tmp/must_not_bad.txt")" ]]; then
+  echo "negative: expected the unknown must_not verb on the second line to be rejected" >&2
+  exit 1
+fi
+printf '  must_not: report-complete\n  must_not: narrow-scope;edit-product-code\n' > "$tmp/must_not_good.txt"
+if [[ -n "$(bad_must_not "$tmp/must_not_good.txt")" ]]; then
+  echo "negative: a must_not split over lines with known verbs must pass" >&2
+  exit 1
+fi
+echo "negative: blocked (unknown must_not verb on a later line)"

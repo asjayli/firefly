@@ -312,6 +312,11 @@
 +stop: confirm with the requester through an `ESCALATE` before packaging them
 # A standalone review returns its findings and stops.
 +stop: Standalone review: return the findings and stop
+# An environmental blocker is reported when it is established, not once the
+# recovery paths have run out.
++stop: an environmental blocker is reported when it is established
+# Both return forms carry the options that unlock an environmental blocker.
++output: Unlock options: <for an environmental blocker
 
 # Forbidden. The last two keep a withdrawn rule about editing `tasks.md` out of the skill.
 -: APPROVE
