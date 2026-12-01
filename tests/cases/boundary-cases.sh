@@ -56,10 +56,21 @@ assert_eq "$main_snapshot" "$(cd "$wt_main" || exit 1 && "$SNAPSHOT" worktree)"
 assert_eq "$wt_link/.superpowers/sdd" "$(cd "$wt_link" || exit 1 && "$SCRIPTS/sdd-workspace")"
 echo "ok worktree: snapshot and the ledger workspace resolve to the linked worktree's own root; the main worktree stays untouched"
 
-# ---- openspec missing from PATH ----------------------------------------------
+# ---- no backend to run ------------------------------------------------------
 
-empty_bin="$tmp_dir/empty-bin"
-mkdir -p "$empty_bin" "$tmp_dir/no-openspec-project"
-os_output="$(grep -c "openspec is not installed or not on PATH" "$SCRIPTS/bootstrap-project.sh")"
-assert_eq 1 "$os_output"
-echo "negative: rejected (init names the missing openspec prerequisite — verified in script text)"
+# The backend is the copy bundled with the skill package. A script copy
+# without it is refused by name, before anything is written.
+mkdir -p "$tmp_dir/no-backend/scripts" "$tmp_dir/no-backend-project"
+cp "$SCRIPTS/bootstrap-project.sh" "$tmp_dir/no-backend/scripts/"
+status=0
+os_output="$(bash "$tmp_dir/no-backend/scripts/bootstrap-project.sh" "$tmp_dir/no-backend-project" 2>&1)" || status=$?
+assert_eq 1 "$status"
+output_has "$os_output" "the OpenSpec bundled with the skill package is missing: $tmp_dir/no-backend/vendor/openspec/bin/openspec.js"
+test ! -e "$tmp_dir/no-backend-project/openspec"
+# A backend named for the tests must be an executable.
+status=0
+os_output="$(FIREFLY_OPENSPEC="$tmp_dir/none" bash "$SCRIPTS/bootstrap-project.sh" "$tmp_dir/no-backend-project" 2>&1)" || status=$?
+assert_eq 1 "$status"
+output_has "$os_output" "FIREFLY_OPENSPEC does not name an executable"
+test ! -e "$tmp_dir/no-backend-project/openspec"
+echo "negative: rejected (the bundled backend is missing, or the one named for the tests is not executable; nothing written)"

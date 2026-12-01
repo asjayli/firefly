@@ -17,12 +17,9 @@ ln -s "$installed" "$skills/firefly"
 export HOME="$fixture/home"
 unset CODEX_HOME CLAUDE_HOME
 
-# doctor compares the OpenSpec on PATH with the baseline; the stub answers
-# with the baseline so the cases do not depend on what this machine has.
-mkdir "$fixture/stub-bin"
-printf '#!/usr/bin/env bash\necho 2.2.0\n' > "$fixture/stub-bin/openspec"
-chmod +x "$fixture/stub-bin/openspec"
-PATH="$fixture/stub-bin:$PATH"
+# doctor compares the OpenSpec bundled with the skill package against the
+# baseline: the bundled copy is the baseline here. The drift and miss cases
+# below name a stub in its place.
 
 "$source_package/scripts/manage.sh" install --skills-dir "$skills" --bin-dir "$bin"
 test -L "$skills/firefly"
@@ -170,8 +167,8 @@ assert_eq "$managed/scripts/firefly.sh" "$(readlink "$default_command")"
 test -f "$managed/.firefly-baseline/entrypoint.md"
 test ! -e "$source_package/.firefly-install.json"
 assert_eq "$default_command" "$(PATH="$HOME/.local/bin:$PATH" "${bootstrap[@]}")"
-PATH="$fixture/stub-bin:$PATH" "$default_command" doctor > "$fixture/doctor-first" 2>&1
-assert_contains "$fixture/doctor-first" 'OK openspec 2.2.0 (baseline 2.2.0)'
+"$default_command" doctor > "$fixture/doctor-first" 2>&1
+assert_contains "$fixture/doctor-first" 'OK openspec 2.2.0 (bundled, baseline 2.2.0)'
 
 # A skills CLI updates the package and leaves the runtime in place. The next
 # bootstrap says so and writes nothing; --sync brings the runtime up to date
@@ -186,7 +183,7 @@ assert_contains "$fixture/bootstrap-stale.err" 'SKILL.md'
 test ! -e "$managed"/.firefly-backup.*
 # From the runtime, a doctor on the package tells the two copies apart.
 status=0
-PATH="$fixture/stub-bin:$PATH" "$default_command" doctor --skills-dir "$fixture/source" > "$fixture/doctor-copy" 2>&1 || status=$?
+"$default_command" doctor --skills-dir "$fixture/source" > "$fixture/doctor-copy" 2>&1 || status=$?
 if [[ "$status" -eq 0 ]]; then
   echo 'doctor should report that the package and the runtime differ' >&2
   exit 1
@@ -196,7 +193,7 @@ assert_contains "$fixture/doctor-copy" 'DRIFT SKILL.md'
 "${bootstrap[@]}" --sync > /dev/null
 cmp "$source_package/SKILL.md" "$managed/SKILL.md"
 ls -d "$managed"/.firefly-backup.*/previous > /dev/null
-PATH="$fixture/stub-bin:$PATH" "$default_command" doctor --skills-dir "$fixture/source" > "$fixture/doctor-synced" 2>&1
+"$default_command" doctor --skills-dir "$fixture/source" > "$fixture/doctor-synced" 2>&1
 assert_contains "$fixture/doctor-synced" 'OK SKILL.md'
 assert_not_contains "$fixture/doctor-synced" 'DRIFT'
 # A repair has nothing to restore a copy without a receipt from.
@@ -204,10 +201,13 @@ if "$default_command" repair --skills-dir "$fixture/source" > /dev/null 2>&1; th
   echo 'repair should refuse a copy without a receipt' >&2
   exit 1
 fi
-# The OpenSpec on PATH against the baseline: equal, older, unavailable.
+# The backend against the baseline: older, unavailable. The stub stands in
+# for a backend that is not the one recorded as verified.
+mkdir "$fixture/stub-bin"
 printf '#!/usr/bin/env bash\necho 1.6.0\n' > "$fixture/stub-bin/openspec"
+chmod +x "$fixture/stub-bin/openspec"
 status=0
-PATH="$fixture/stub-bin:$PATH" "$default_command" doctor > "$fixture/doctor-drift" 2>&1 || status=$?
+FIREFLY_OPENSPEC="$fixture/stub-bin/openspec" "$default_command" doctor > "$fixture/doctor-drift" 2>&1 || status=$?
 if [[ "$status" -eq 0 ]]; then
   echo 'doctor should fail on an OpenSpec other than the baseline' >&2
   exit 1
@@ -215,14 +215,13 @@ fi
 assert_contains "$fixture/doctor-drift" 'DRIFT openspec 1.6.0'
 printf '#!/usr/bin/env bash\nexit 3\n' > "$fixture/stub-bin/openspec"
 status=0
-PATH="$fixture/stub-bin:$PATH" "$default_command" doctor > "$fixture/doctor-miss" 2>&1 || status=$?
+FIREFLY_OPENSPEC="$fixture/stub-bin/openspec" "$default_command" doctor > "$fixture/doctor-miss" 2>&1 || status=$?
 if [[ "$status" -eq 0 ]]; then
   echo 'doctor should fail when openspec --version cannot run' >&2
   exit 1
 fi
 assert_contains "$fixture/doctor-miss" 'MISS openspec'
-printf '#!/usr/bin/env bash\necho 2.2.0\n' > "$fixture/stub-bin/openspec"
-echo 'ok bootstrap: a runtime older than its package is STALE, --sync updates it with a backup; doctor compares copies and the OpenSpec version'
+echo 'ok bootstrap: a runtime older than its package is STALE, --sync updates it with a backup; doctor compares copies and the backend version'
 
 printf 'drift\n' > "$managed/references/handoff-contract.md"
 if "${bootstrap[@]}" > "$fixture/bootstrap-drift" 2>&1; then
@@ -230,7 +229,7 @@ if "${bootstrap[@]}" > "$fixture/bootstrap-drift" 2>&1; then
   exit 1
 fi
 assert_contains "$fixture/bootstrap-drift" "$managed"
-PATH="$fixture/stub-bin:$PATH" "$default_command" repair
+"$default_command" repair
 cmp "$source_package/references/handoff-contract.md" "$managed/references/handoff-contract.md"
 
 assert_eq "$bin/firefly" "$("${bootstrap[@]}" --bin-dir "$bin")"
@@ -256,6 +255,6 @@ if FIREFLY_FAIL_LINK="$fixture/retry-bin/firefly" NODE_OPTIONS="--import=$failur
 fi
 test ! -L "$fixture/retry-bin/firefly"
 assert_eq "$fixture/retry-bin/firefly" "$("${bootstrap[@]}" --bin-dir "$fixture/retry-bin")"
-PATH="$fixture/stub-bin:$PATH" "$fixture/retry-bin/firefly" doctor
+"$fixture/retry-bin/firefly" doctor
 
 echo 'standalone install, doctor, and repair passed'

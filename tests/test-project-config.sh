@@ -7,13 +7,9 @@ source "$root/tests/lib.sh"
 new_tmp_dir project-config
 project="$FIREFLY_TMP_DIR/project"
 runtime="$root/firefly/scripts/firefly.sh"
-# doctor also compares the OpenSpec on PATH with the baseline. The stub answers
-# with the baseline, so these cases do not depend on what this machine has;
-# the last case swaps it for an older one.
-mkdir "$FIREFLY_TMP_DIR/stub-bin"
-printf '#!/usr/bin/env bash\necho 2.2.0\n' > "$FIREFLY_TMP_DIR/stub-bin/openspec"
-chmod +x "$FIREFLY_TMP_DIR/stub-bin/openspec"
-export PATH="$FIREFLY_TMP_DIR/stub-bin:$PATH"
+# doctor compares the OpenSpec bundled with the skill package against the
+# baseline. The bundled copy is 2.2.0 here; the last case names a stub that
+# answers with an older version.
 mkdir -p "$project/.firefly/playbooks"
 printf '{"implementer":"top"}\n' > "$project/.firefly/models.json"
 playbook="$project/.firefly/playbooks/review.md"
@@ -46,10 +42,12 @@ if "$runtime" config --root "$project" > "$FIREFLY_TMP_DIR/errors" 2>&1; then
 fi
 assert_contains "$FIREFLY_TMP_DIR/errors" 'Unsupported model policy'
 
-# The OpenSpec on PATH is checked against the baseline in upstreams.json.
+# The bundled backend is checked against the baseline in upstreams.json.
 printf '{"implementer":"top"}\n' > "$project/.firefly/models.json"
+mkdir "$FIREFLY_TMP_DIR/stub-bin"
 printf '#!/usr/bin/env bash\necho 1.6.0\n' > "$FIREFLY_TMP_DIR/stub-bin/openspec"
-if "$runtime" doctor > "$FIREFLY_TMP_DIR/errors" 2>&1; then
+chmod +x "$FIREFLY_TMP_DIR/stub-bin/openspec"
+if FIREFLY_OPENSPEC="$FIREFLY_TMP_DIR/stub-bin/openspec" "$runtime" doctor > "$FIREFLY_TMP_DIR/errors" 2>&1; then
   echo "doctor accepted an OpenSpec other than the baseline" >&2
   exit 1
 fi

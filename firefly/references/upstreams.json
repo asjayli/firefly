@@ -2,15 +2,17 @@
   "openspec": {
     "ref": "v2.2.0",
     "since": "standalone skill",
+    "vendored": "firefly/vendor/openspec, built from the firefly branch commit 0b9d8c82; see UPSTREAM.md and FIREFLY-PATCHES.md there",
     "upstreamUrl": "https://github.com/Fission-AI/OpenSpec",
-    "why": "Use the upstream CLI for repo-local specs. Isolate initialization and adapt strict validation for Chinese modal verbs without changing source specs.",
-    "verification": "tests/test-bootstrap-project.sh and tests/test-chinese-openspec-workflow.sh"
+    "why": "Use the upstream CLI for repo-local specs, shipped inside the skill package with telemetry, the update check and every network entry point removed. Isolate initialization and adapt strict validation for Chinese modal verbs without changing source specs.",
+    "verification": "tests/test-bootstrap-project.sh, tests/test-chinese-openspec-workflow.sh and tests/test-no-telemetry.sh"
   },
   "superpowers": {
     "ref": "v7.0.2",
     "since": "standalone skill",
     "upstreamUrl": "https://github.com/obra/superpowers",
     "why": "Apply relevant clarification and task extraction improvements within one skill. Firefly uses numbered OpenSpec task groups and its own candidate snapshots.",
-    "verification": "tests/test-planning-contract.sh and tests/test-runtime-scripts.sh"
+    "verification": "tests/test-planning-contract.sh and tests/test-runtime-scripts.sh",
+    "vendored": "vendor/superpowers, exported from the firefly branch commit 0c0f2b6 that removes the remote logo beacon; see UPSTREAM.md there"
   }
 }

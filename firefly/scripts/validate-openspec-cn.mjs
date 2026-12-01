@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { runOpenspec } from './openspec-env.mjs';
 import { activeChangeIds, changeDirIds, localPath, projectRoot } from './project-paths.mjs';
 
 const ENGLISH_MODAL_PATTERN = /\b(?:SHALL|MUST)\b/;
@@ -398,7 +398,8 @@ function runNativeValidation(stagingRoot, change) {
       ? ['validate', change, '--type', 'change', '--strict', '--no-interactive']
       : ['validate', '--changes', '--strict', '--no-interactive'],
   ]) {
-    const result = spawnSync('openspec', args, { cwd: stagingRoot, stdio: 'inherit' });
+    // The bundled backend, with the quiet switches applied (see openspec-env.mjs).
+    const result = runOpenspec(args, { cwd: stagingRoot, stdio: 'inherit' });
     if (result.error) {
       console.error(`无法执行 openspec：${result.error.message}`);
       status = 1;

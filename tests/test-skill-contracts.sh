@@ -198,6 +198,9 @@ lint_v2() {
 
   while IFS= read -r file; do
     [[ "$file" == *.md ]] || continue
+    # The vendored upstream copy under vendor/ is third-party code, kept
+    # byte for byte: its text and file sizes are not this skill's to lint.
+    if [[ "$file" == "$dir"/vendor/* ]]; then continue; fi
     text="$(strip_html_comments "$file")"
     if [[ "$text" == *APPROVE* ]]; then
       fail "$skill" terms "retired verdict word in ${file#"$dir"/}"
@@ -215,6 +218,7 @@ lint_v2() {
   done < <(find "$dir" -type f | LC_ALL=C sort)
 
   while IFS= read -r file; do
+    if [[ "$file" == "$dir"/vendor/* ]]; then continue; fi
     if [[ "$(awk 'END { print NR }' "$file")" -gt "$MAX_LINES" ]]; then
       fail "$skill" line-limit "${file#"$dir"/} exceeds $MAX_LINES lines"
     fi
@@ -386,7 +390,13 @@ self_check_tree() {
     name="$(basename "$dir")"
     if [[ "$name" == "$skill" ]]; then cp -R "$dir" "$root/skills/$name"; else ln -s "$dir" "$root/skills/$name"; fi
   done
-  if [[ "$skill" == firefly ]]; then cp -R "$SKILL_ROOT" "$root/firefly"; else ln -s "$SKILL_ROOT" "$root/firefly"; fi
+  if [[ "$skill" == firefly ]]; then
+    cp -R "$SKILL_ROOT" "$root/firefly"
+    # The vendored copy is not linted (see lint_v2); copying it helps nothing.
+    rm -rf -- "$root/firefly/vendor"
+  else
+    ln -s "$SKILL_ROOT" "$root/firefly"
+  fi
   if [[ "$skill" == firefly ]]; then
     remove_phrase "$root/firefly/SKILL.md" "$phrase"
     for file in "$root/firefly"/references/*.md; do remove_phrase "$file" "$phrase"; done

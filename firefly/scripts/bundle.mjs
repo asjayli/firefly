@@ -2,8 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-export const entries = ['SKILL.md', 'LICENSE', 'references', 'scripts'];
+// What an installation holds. vendor/ is the bundled OpenSpec backend with
+// its dependencies; it is copied and checked like any other entry.
+export const entries = ['SKILL.md', 'LICENSE', 'references', 'scripts', 'vendor'];
+// The entries a user may relocate behind a symbolic link.
 export const directories = ['references', 'scripts'];
+// Where the bundled backend starts.
+export const backendEntry = ['vendor', 'openspec', 'bin', 'openspec.js'];
 
 export function stat(file) {
   return fs.lstatSync(file, { throwIfNoEntry: false });
@@ -14,6 +19,22 @@ export function within(parent, child) {
   return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('../'));
 }
 
+// The digests of one process. A file is read and hashed once however many
+// inventories name it: an installation compares the source, the installed
+// copy and the baseline, and the vendor tree alone holds about two thousand
+// files. The key is what identifies the content: a replaced file has another
+// inode, an edited one another size or time.
+const digests = new Map();
+
+function digest(file, info) {
+  const key = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`;
+  const known = digests.get(file);
+  if (known?.key === key) return known.value;
+  const value = `${info.mode & 0o777}:${createHash('sha256').update(fs.readFileSync(file)).digest('hex')}`;
+  digests.set(file, { key, value });
+  return value;
+}
+
 export function inventory(root, directory, label = directory) {
   const result = Object.create(null);
   function visit(file, relative) {
@@ -22,8 +43,7 @@ export function inventory(root, directory, label = directory) {
       result[relative] = 'directory';
       for (const child of fs.readdirSync(file).sort()) visit(path.join(file, child), path.join(relative, child));
     } else if (info.isFile()) {
-      const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-      result[relative] = `${info.mode & 0o777}:${hash}`;
+      result[relative] = digest(file, info);
     } else {
       throw new Error(`Unsupported bundle asset: ${file}`);
     }
@@ -47,11 +67,15 @@ export function verifyBundle(root, entrypoint = 'SKILL.md') {
   const first = requireFile(path.join(root, entrypoint));
   requireFile(path.join(root, 'LICENSE'));
   requireFile(path.join(root, 'references', 'upstreams.json'));
+  // The bundled backend and the record of where it came from.
+  requireFile(path.join(root, ...backendEntry));
+  requireFile(path.join(root, 'vendor', 'openspec', 'LICENSE'));
+  requireFile(path.join(root, 'vendor', 'openspec', 'UPSTREAM.md'));
   for (const script of ['record-markdown.sh', 'record-ledger.sh', 'record-usage.sh', 'ledger-keep.sh']) {
     requireFile(path.join(root, 'scripts', script));
   }
   for (const script of scripts) requireFile(path.join(root, 'scripts', script), true);
-  for (const script of ['manage.mjs', 'bundle.mjs', 'continuation.mjs', 'project-config.mjs', 'project-paths.mjs', 'spec-commands.mjs', 'upstream-check.mjs', 'ledger-summary.mjs', 'coverage.mjs', 'validate-openspec-cn.mjs']) {
+  for (const script of ['manage.mjs', 'bundle.mjs', 'continuation.mjs', 'project-config.mjs', 'project-paths.mjs', 'spec-commands.mjs', 'openspec-env.mjs', 'upstream-check.mjs', 'ledger-summary.mjs', 'coverage.mjs', 'validate-openspec-cn.mjs']) {
     requireFile(path.join(root, 'scripts', script));
   }
   for (const directory of directories) {

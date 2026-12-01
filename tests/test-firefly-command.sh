@@ -40,7 +40,7 @@ trap 'rm -rf "$tmp_dir"' EXIT
 runtime_dir="$tmp_dir/runtime"
 mkdir -p "$runtime_dir"
 cp "$ROOT_DIR/firefly/scripts/firefly.sh" "$runtime_dir/firefly"
-cp "$ROOT_DIR/firefly/scripts/"{spec-commands,project-paths,bundle,upstream-check}.mjs "$runtime_dir/"
+cp "$ROOT_DIR/firefly/scripts/"{spec-commands,openspec-env,project-paths,bundle,upstream-check}.mjs "$runtime_dir/"
 
 cat > "$runtime_dir/validate-openspec-cn.mjs" <<'EOF'
 console.log(`validate ${process.argv.slice(2).join(' ')}`);
@@ -91,7 +91,7 @@ exit 42
 EOF
 chmod +x "$tmp_dir/bin/openspec"
 status=0
-wrapped_output="$(PATH="$tmp_dir/bin:$PATH" "$runtime_dir/firefly" spec raw schema validate 'path with spaces' '' -- --help 2> "$tmp_dir/stderr")" || status=$?
+wrapped_output="$(FIREFLY_OPENSPEC="$tmp_dir/bin/openspec" "$runtime_dir/firefly" spec raw schema validate 'path with spaces' '' -- --help 2> "$tmp_dir/stderr")" || status=$?
 assert_exit_code "$status" 42
 expected=$'<schema>\n<validate>\n<path with spaces>\n<>\n<-->\n<--help>'
 if [[ "$wrapped_output" != "$expected" ]]; then
@@ -100,7 +100,9 @@ if [[ "$wrapped_output" != "$expected" ]]; then
 fi
 assert_contains "$(cat "$tmp_dir/stderr")" 'upstream stderr'
 
-export PATH="$tmp_dir/bin:$PATH"
+# The tests point firefly at the stub by naming it; the bundled backend
+# would be used otherwise.
+export FIREFLY_OPENSPEC="$tmp_dir/bin/openspec"
 mkdir -p "$tmp_dir/project/openspec/changes/archive" "$tmp_dir/project/src"
 cd "$tmp_dir/project/src"
 # A change directory counts as active once it holds the scaffold's
@@ -154,12 +156,9 @@ for command in status show; do
   assert_contains "$output" '未找到活跃变更：draft'
 done
 
-mkdir "$tmp_dir/no-openspec"
-ln -s "$(command -v bash)" "$tmp_dir/no-openspec/bash"
-ln -s "$(command -v dirname)" "$tmp_dir/no-openspec/dirname"
-ln -s "$(command -v node)" "$tmp_dir/no-openspec/node"
+# A backend that is not there is answered like a missing executable.
 status=0
-missing_output="$(PATH="$tmp_dir/no-openspec" "$runtime_dir/firefly" spec raw --version 2>&1)" || status=$?
+missing_output="$(FIREFLY_OPENSPEC="$tmp_dir/no-such-backend" "$runtime_dir/firefly" spec raw --version 2>&1)" || status=$?
 assert_exit_code "$status" 127
 assert_contains "$missing_output" '未找到规格后端'
 

@@ -16,11 +16,12 @@ jobs:
         with:
           node-version: '22.20.0'
 
+      # The OpenSpec backend is vendored in the skill package: nothing is
+      # fetched from npm.
       - name: Install runtime dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ripgrep shellcheck util-linux
-          npm install --global @fission-ai/openspec@2.2.0
 
       - name: Shellcheck
         run: shellcheck -S warning scripts/*.sh firefly/scripts/*.sh tests/*.sh tests/cases/*.sh tests/mutation/run.sh firefly/scripts/review-package firefly/scripts/task-brief firefly/scripts/sdd-workspace
@@ -61,7 +62,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ripgrep util-linux
-          npm install --global @fission-ai/openspec@2.2.0
 
       # Each mutation removes one control in a copy of the tree; the suite must
       # fail on every one. Minutes long, so main and manual runs only.

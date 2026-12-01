@@ -29,7 +29,7 @@ run_fail() {
   local expect="$2"
   shift 2
   local out
-  if out="$(PATH="$bin_dir:$PATH" "$@" 2>&1)"; then
+  if out="$(FIREFLY_OPENSPEC="$bin_dir/openspec" "$@" 2>&1)"; then
     echo "expected failure but succeeded: $desc" >&2
     exit 1
   fi
@@ -62,7 +62,7 @@ chmod +x "$bin_dir/openspec"
 help_output="$("$BOOTSTRAP" --help)"
 assert_contains "$help_output" "Bootstrap OpenSpec in the current project"
 
-default_output="$(PATH="$bin_dir:$PATH" "$BOOTSTRAP" "$project_dir")"
+default_output="$(FIREFLY_OPENSPEC="$bin_dir/openspec" "$BOOTSTRAP" "$project_dir")"
 assert_contains "$default_output" "Running openspec init --tools none"
 assert_file_exists "$project_dir/openspec"
 assert_file_exists "$fake_log"
@@ -77,38 +77,33 @@ if [[ "$line_count" != "2" ]]; then
   exit 1
 fi
 
-second_output="$(PATH="$bin_dir:$PATH" "$BOOTSTRAP" "$project_dir")"
+second_output="$(FIREFLY_OPENSPEC="$bin_dir/openspec" "$BOOTSTRAP" "$project_dir")"
 assert_contains "$second_output" "OpenSpec already initialized"
 
 incomplete_project_dir="$tmp_dir/project-incomplete"
 mkdir -p "$incomplete_project_dir/openspec"
 
-incomplete_output="$(PATH="$bin_dir:$PATH" "$BOOTSTRAP" "$incomplete_project_dir")"
+incomplete_output="$(FIREFLY_OPENSPEC="$bin_dir/openspec" "$BOOTSTRAP" "$incomplete_project_dir")"
 assert_contains "$incomplete_output" "Running openspec init --tools none"
 test -f "$incomplete_project_dir/openspec/config.yaml"
 
 yml_project="$tmp_dir/project-yml"
 mkdir -p "$yml_project/openspec"
 printf 'schema: spec-driven\n' > "$yml_project/openspec/config.yml"
-assert_contains "$(PATH="$bin_dir:$PATH" "$BOOTSTRAP" "$yml_project")" "OpenSpec already initialized"
+assert_contains "$(FIREFLY_OPENSPEC="$bin_dir/openspec" "$BOOTSTRAP" "$yml_project")" "OpenSpec already initialized"
 test ! -e "$yml_project/openspec/config.yaml"
 
-if command -v openspec >/dev/null 2>&1; then
-  real_project="$tmp_dir/real-project"
-  mkdir -p "$real_project/.claude/commands/openspec" "$tmp_dir/user-home"
-  touch "$real_project/.claude/commands/openspec/retained.md"
-  HOME="$tmp_dir/user-home" "$BOOTSTRAP" "$real_project"
-  test -f "$real_project/.claude/commands/openspec/retained.md"
-  test -f "$real_project/openspec/config.yaml"
-  test -d "$real_project/openspec/specs"
-  test -d "$real_project/openspec/changes"
-  test ! -e "$real_project/.codex"
-else
-  # A missing backend is reported as a skip (exit 77), never passed
-  # over in silence: a green run must mean the real-backend cases ran.
-  echo "SKIP: openspec is not installed; the real-backend cases did not run" >&2
-  exit 77
-fi
+# The backend bundled with the skill package runs the real case. It is part
+# of the package, so nothing from PATH is needed and nothing is skipped.
+real_project="$tmp_dir/real-project"
+mkdir -p "$real_project/.claude/commands/openspec" "$tmp_dir/user-home"
+touch "$real_project/.claude/commands/openspec/retained.md"
+( unset FIREFLY_OPENSPEC; HOME="$tmp_dir/user-home" "$BOOTSTRAP" "$real_project" )
+test -f "$real_project/.claude/commands/openspec/retained.md"
+test -f "$real_project/openspec/config.yaml"
+test -d "$real_project/openspec/specs"
+test -d "$real_project/openspec/changes"
+test ! -e "$real_project/.codex"
 
 # Robustness: a symbolic link anywhere in the project_dir path is refused.
 real_parent="$tmp_dir/real-parent"

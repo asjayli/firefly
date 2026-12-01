@@ -1,0 +1,4 @@
+# Vendored upstream copies and their dependencies are kept byte for byte:
+# no line-ending conversion, so a digest taken here equals the source's.
+vendor/** -text
+firefly/vendor/** -text

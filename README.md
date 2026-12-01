@@ -33,8 +33,10 @@ firefly 把用户的委托转成可验收的交付物：调查给出有依据的
 先安装技能，再在宿主中调用一次 Firefly。
 
 ```bash
-npx skills@latest add asjayli/firefly
+DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx skills@latest add asjayli/firefly
 ```
+
+firefly 零遥测：自身不收集任何使用数据，也不让所调用的依赖收集。`skills` 命令行工具默认上报安装来源与技能文件列表，上面的两个变量把它关掉；OpenSpec 2.2.0 随技能包一起分发，是去掉了遥测、更新检查与全部联网入口的受控副本，运行时不联网。不需要遥测开关的安装方式见下面的「手动受管安装」。
 
 首次执行允许写入的工作流时，Agent 会从技能包安装 `~/.local/bin/firefly` 和修复基线，然后继续当前任务。受管运行时保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime/firefly`。已有健康的受管命令会直接复用；受管运行时落后于技能包时 bootstrap 报告 `STALE`，加 `--sync` 即更新并保留旧副本。帮助和只读查询直接使用技能包，不触发安装。如果宿主限制写入用户目录，可在终端手动执行 `bash <技能目录>/scripts/manage.sh bootstrap`。命令目录需要在 `PATH` 中，也可以直接执行 `~/.local/bin/firefly doctor`。
 
@@ -111,7 +113,7 @@ firefly status                # 查看唯一活跃变更的制品状态
 firefly status --help         # 查看变更 ID 的含义、来源和省略规则
 firefly spec --help           # 查看规格后端的命令和参数
 firefly diagram <功能> <目录>   # 生成带时间戳的 .mmd 与渲染 .svg
-firefly doctor                # 检查当前平台受管资产（OK/MISS/DRIFT），不改文件；指定 --skills-dir 时另比较该副本与当前运行时，并核对本机 OpenSpec 版本
+firefly doctor                # 检查当前平台受管资产（OK/MISS/DRIFT），不改文件；指定 --skills-dir 时另比较该副本与当前运行时，并核对技能包自带的 OpenSpec 版本
 firefly repair                # 修复缺失或漂移的受管资产，替换前保留备份
 firefly snapshot worktree     # 固定工作树候选快照；--spec/--tasks 查两包版本；--ignored 报告被忽略的文件数
 firefly record <子命令>        # 向交接载体追加一条经校验的记录行
@@ -155,4 +157,4 @@ firefly validate all --root <项目根目录>
 
 用 `firefly review <change> --panel` 启动独立评审小组。项目可在 `.firefly/models.json` 设置模型档位偏好，并在 `.firefly/playbooks/` 增补项目检查。运行 `firefly config` 校验配置，运行 `firefly doctor --upstreams` 查看上游版本和适配依据。 [项目配置](firefly/references/project-configuration.md)
 
-安装、健康检查和修复需要 Node.js 20 或更新版本。使用 OpenSpec 2.2.0 时需 Node.js 22.20.0 或更新版本。Git 用于候选与评审。OpenSpec 由用户单独安装。`firefly init` 在隔离目录运行 `openspec init --tools none`，然后导入 OpenSpec 项目配置。浏览器验收使用宿主可用的隔离浏览器工具，Mermaid 渲染使用 `mmdc`，任务扫描可选 `rg`。 [第三方声明](THIRD_PARTY_NOTICES.md)
+安装、健康检查和修复需要 Node.js 22.20 或更新版本，这是技能包自带的 OpenSpec 2.2.0 的要求。Git 用于候选与评审。OpenSpec 不需要单独安装：`firefly/vendor/openspec/` 是它的受控副本，去掉了遥测、更新检查与全部联网入口，生产依赖一并入库，来源与改造记录见其中的 `UPSTREAM.md` 与 `FIREFLY-PATCHES.md`。`firefly init` 在隔离目录运行 `openspec init --tools none`，然后导入 OpenSpec 项目配置。浏览器验收使用宿主可用的隔离浏览器工具，Mermaid 渲染使用 `mmdc`，任务扫描可选 `rg`。 [第三方声明](THIRD_PARTY_NOTICES.md)

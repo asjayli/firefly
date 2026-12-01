@@ -58,7 +58,7 @@ At the entry to a workflow with write authority, record the mandate with `firefl
 
 - The user's request: the deliverable asked for, the permitted effects, and the change id when one is named.
 - On resumption, the existing records of the open mandate: the specs, `tasks.md`, Git and the verification records (see `### Resume`).
-- Preconditions: Git and OpenSpec are available when the work involves a change. Use an isolated browser automation tool when web behavior needs observation. Report any missing capability that blocks evidence under the mandate.
+- Preconditions: Git and Node.js 22.20 or later are available when the work involves a change; the OpenSpec backend ships inside this skill package. Use an isolated browser automation tool when web behavior needs observation. Report any missing capability that blocks evidence under the mandate.
 
 ## Procedure
 
@@ -149,7 +149,7 @@ The two lists below are the registry, the single source of what exists. `firefly
 - `firefly list [--json]` — list active changes and their IDs.
 - `firefly status [change-id] [--json]` and `firefly show [change-id] [--json]` — inspect artifact progress or change content. Pass the real change ID when known from the mandate. With no ID, either command selects the only active change. An empty or ambiguous list requires resolution. Read `firefly <command> --help` for argument meanings and examples.
 - `firefly spec <instructions|templates|schemas>` — query the specification backend for the local project. Use `spec raw <command>` only for a user-requested native operation under its own authority. Within Firefly workflows use `init` and `validate` for project initialization and Chinese-compatible strict validation, and follow `firefly docs` and `firefly archive` for spec sync and archive.
-- `firefly doctor` — inspect this skill package and report `OK`, `MISS` or `DRIFT` against its installation baseline. With `--skill-dir` or `--skills-dir` it also compares that copy with the runtime it runs from. It always compares the OpenSpec on PATH with the baseline in `references/upstreams.json`. The command is read-only.
+- `firefly doctor` — inspect this skill package and report `OK`, `MISS` or `DRIFT` against its installation baseline. With `--skill-dir` or `--skills-dir` it also compares that copy with the runtime it runs from. It always compares the OpenSpec bundled with this skill package with the baseline in `references/upstreams.json`. The command is read-only.
 - `firefly config [--root PROJECT]` — verify project playbook anchors and resolve model preferences.
 - `firefly repair` — repair missing or drifted firefly-managed assets from firefly-owned copies, preserving backups before replacement. A runtime older than the skill package is brought up to date by `manage.sh bootstrap --sync`, not by repair.
 - `firefly validate <change-id|all> [--root <project-root>]` — strictly validate one change and its matching main specs. Use explicit `all` for the whole project. It also lints each change's delta specs: every scenario carries a stable ID and one `Source` line that names an existing record, and weakening or unverifiable wording is reported as a warning.

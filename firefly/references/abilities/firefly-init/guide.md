@@ -44,7 +44,7 @@ metadata:
 ### Run the bootstrap
 
 1. Run the installed runtime script: `"<skill-root>/scripts/firefly.sh" init [project_dir]`.
-2. It checks whether `openspec` is on PATH and whether the target project already has OpenSpec initialization, then runs `openspec init` only when missing.
+2. It checks that the OpenSpec bundled with the skill package is present and whether the target project already has OpenSpec initialization, then runs `openspec init` only when missing.
 
 ## Outputs
 

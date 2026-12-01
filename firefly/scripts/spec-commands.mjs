@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
+import { runOpenspec } from './openspec-env.mjs';
 import { activeChangeIds, localPath, projectRoot } from './project-paths.mjs';
 
 const help = {
@@ -29,9 +29,10 @@ function commandHelp(command) {
 }
 
 function runBackend(args, cwd) {
-  const result = spawnSync('openspec', args, { cwd, stdio: 'inherit' });
+  // The bundled backend, with the quiet switches applied (see openspec-env.mjs).
+  const result = runOpenspec(args, { cwd, stdio: 'inherit' });
   if (result.error?.code === 'ENOENT') {
-    console.error('未找到规格后端。请安装 OpenSpec 并将其加入 PATH。');
+    console.error(`未找到规格后端：${result.error.message}。请用完整的 Firefly 源包重新安装。`);
     return { status: 127 };
   }
   if (result.error) throw result.error;
@@ -74,9 +75,9 @@ function runSpec(args) {
 // listChanges <root> <json> — `openspec list`, kept to the active changes. A
 // backend that prints no JSON is passed through as it is.
 function listChanges(root, json) {
-  const result = spawnSync('openspec', ['list', '--json'], { cwd: root, encoding: 'utf8' });
+  const result = runOpenspec(['list', '--json'], { cwd: root, encoding: 'utf8' });
   if (result.error?.code === 'ENOENT') {
-    console.error('未找到规格后端。请安装 OpenSpec 并将其加入 PATH。');
+    console.error(`未找到规格后端：${result.error.message}。请用完整的 Firefly 源包重新安装。`);
     return 127;
   }
   if (result.error) throw result.error;

@@ -33,8 +33,10 @@ firefly turns each user mandate into an acceptable deliverable: an investigation
 Install the skill and invoke Firefly once in your agent host.
 
 ```bash
-npx skills@latest add asjayli/firefly
+DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx skills@latest add asjayli/firefly
 ```
+
+Firefly is zero-telemetry: it collects no usage data, and nothing it calls collects any either. The `skills` command-line tool reports the install source and the skill's file list by default; the two variables above turn that off. OpenSpec 2.2.0 ships inside the skill package as a controlled copy with its telemetry, update check and every network entry point removed; it never reaches the network. See "Managed install" below for a way to install that needs no telemetry switch.
 
 On the first workflow invocation that allows writes, the agent installs `~/.local/bin/firefly` and its repair baseline from the skill bundle, then continues the requested task. The managed runtime lives under `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime/firefly`. Firefly reuses any healthy managed command at the destination. Help and read-only queries run from the bundle without starting installation. If the host restricts writes to the user directory, run `bash <skill-directory>/scripts/manage.sh bootstrap` in a terminal. Add the command directory to `PATH` or run `~/.local/bin/firefly doctor` directly. A managed runtime older than the skill package makes bootstrap report `STALE`; `--sync` updates it and keeps the earlier copy as a backup.
 
@@ -110,7 +112,7 @@ firefly status                # show artifact status for the only active change
 firefly status --help         # explain the change ID and how to find or omit it
 firefly spec --help           # list specification backend commands and options
 firefly diagram <feature> <dir> # generate a timestamped .mmd and a rendered .svg
-firefly doctor                # inspect managed assets on this platform (OK/MISS/DRIFT); modifies nothing; with --skills-dir it also compares that copy with the runtime, and it checks the OpenSpec on PATH against the baseline
+firefly doctor                # inspect managed assets on this platform (OK/MISS/DRIFT); modifies nothing; with --skills-dir it also compares that copy with the runtime, and it checks the OpenSpec bundled with the skill package against the baseline
 firefly repair                # restore missing or drifted managed assets, preserving backups
 firefly snapshot worktree     # fix the candidate snapshot; --spec/--tasks for package versions; --ignored counts ignored files
 firefly record <subcommand>   # append one validated row to a handoff carrier
@@ -154,4 +156,4 @@ Run `firefly validate <change-id>` to validate one active change and its corresp
 
 Use `firefly review <change> --panel` for an independent panel and `firefly verify-formal` for a named invariant. Set model preferences in `.firefly/models.json` and project-specific checks in `.firefly/playbooks/`. Use `firefly config` to validate configuration and `firefly doctor --upstreams` to inspect upstream versions and adaptations. [Project configuration](firefly/references/project-configuration.md)
 
-Installation, health checks and repair require Node.js 20 or later. OpenSpec 2.2.0 requires Node.js 22.20.0 or later. Git supports candidate snapshots and review. Install OpenSpec separately. `firefly init` runs `openspec init --tools none` in an isolated directory and imports the OpenSpec project config. Browser checks require an isolated browser automation tool. Mermaid rendering uses `mmdc` and task scanning can use `rg`. [Third-party notices](THIRD_PARTY_NOTICES.md)
+Installation, health checks and repair require Node.js 22.20 or later, which is what the bundled OpenSpec 2.2.0 needs. Git supports candidate snapshots and review. OpenSpec needs no separate install: `firefly/vendor/openspec/` is a controlled copy with its telemetry, update check and every network entry point removed, production dependencies included; `UPSTREAM.md` and `FIREFLY-PATCHES.md` inside it record where it came from and what changed. `firefly init` runs `openspec init --tools none` in an isolated directory and imports the OpenSpec project config. Browser checks require an isolated browser automation tool. Mermaid rendering uses `mmdc` and task scanning can use `rg`. [Third-party notices](THIRD_PARTY_NOTICES.md)

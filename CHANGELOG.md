@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Breaking:** OpenSpec 2.2.0 随技能包一起分发，不再要求用户单独安装：`firefly/vendor/openspec/` 是受控副本，由 `scripts/vendor-openspec.mjs` 从上游 `v2.2.0` 的 `firefly` 分支生成，去掉了命令遥测、匿名 ID、更新检查、自升级、独立二进制安装与 `skills` 包依赖，`feedback` 不再代为提交 issue，生产依赖一并入库。Node.js 的要求因此统一为 22.20 或更新版本。所有后端调用经 `scripts/openspec-env.mjs`，默认运行包内副本，`FIREFLY_OPENSPEC` 可指向另一个可执行文件；脚本目录经符号链接重定位时，后端仍从技能包根目录查找。删除无人引用的 `assets/openspec/`。
+- 零遥测：firefly 承诺自身与依赖方都不收集、不上报、不联网。新增 `test-no-telemetry.sh`：拦截器注入每个 Node 进程并记录对外连接，包内 OpenSpec 在不设任何关闭变量的情况下跑完命令面零联网，firefly 传给后端的每条命令零联网，仓库内不得出现遥测端点或 SDK。`openspec-env.mjs` 仍给每次后端调用带上 `OPENSPEC_TELEMETRY=0`、`DO_NOT_TRACK=1`、`OPENSPEC_NO_UPDATE_CHECK=1`，作为替换后端时的第二道防线。README 的安装命令关闭 `skills` 命令行工具自带的遥测。superpowers 的对照副本 `vendor/superpowers/` 去掉了可视化页面的远程 logo 信标。两条上游分支的改动各存为源码补丁 `vendor/patches/`，检出上游标签后 `git am` 即得本仓库所用的源码；来源与升级步骤见 `docs/upstream-sync.md`。
 - 状态提问按逆向回答：先对账并重跑核验命令，回答以计数行开头，未完成条件与未勾选项逐条列在已核验项之前；交付最终报告与实现者回复同样未完成在前。`continuation.mjs` 新增 `status` 检查，输出未完成清单、在途派发与回答骨架，要求受阻条件带解锁选项，并拒绝可能把一行回答变成多行的文本。环境性阻塞在确立时上报并带解锁选项，缩小目标须请求人批准；完成的定义统一为结果可用，验收标准未对齐时取最严读法；抽样结论须声明样本量。新增 27 号验收用例。
 - **Breaking:** 记录器收紧：`observe` 的证据必须是非空的常规文件（设备、目录与空文件被拒，位于变更证据目录之外时警告并照记），`--scenario` 必须是规格中存在的 `S-数字`，`--note` 必填；`started`、`returned`、`obsolete` 派发行与裁决行必须跟在同一包、角色、名字的 `sent` 行之后，`failed` 可独立存在。新增 `firefly record gate`，把一次结束门禁的输入摘要写入账本的 `## Finish gates`。载体为 CRLF 行尾时不再重复建表，替换保留原文件权限。进度账本每次写入后在 Git 对象库保留一份副本，`ledger-keep.sh --list` 列出、`--restore <n>` 恢复。
 - 新增只读的 `firefly coverage <变更ID>`：逐行对账 `## Scenario map` 与 `## Observations`，报告每行在当前候选与规格版本上的观察状态（pass、fail、unverified、not-applicable、MISSING、STALE），并检查映射结构（未知场景、空单元格、Verifier 取值、规格版本、任务组双向映射、占位符）。它不裁决，裁决仍归独立评审。

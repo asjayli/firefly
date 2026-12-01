@@ -6,7 +6,7 @@
 - 本仓库自身不应用 forgevia、firefly 或任何其他工作流；所有工作流资产仅面向用户分发，仓库自身开发按普通 Git 流程直接进行，禁止在本仓库内运行 `firefly`/`openspec` 等命令作为开发流程。
 - 根目录的 `openspec/`、`docs/plans/`、`.firefly/` 和 `.superpowers/` 仅可作为本地临时规划或运行状态，必须保持忽略且不得提交。
 - 不得使用 `git add -f` 强制提交上述自身规划或运行产物；已被跟踪的同类文件必须从当前版本清退。
-- `assets/openspec/` 是独立技能包之外的上游覆盖资产，必须继续跟踪维护。
+- `firefly/vendor/openspec/` 是随技能包分发的 OpenSpec 受控副本，`vendor/superpowers/` 是不随技能分发的对照副本，`vendor/patches/` 是两者相对上游发布标签的源码补丁，三处必须继续跟踪维护；只能由 `scripts/vendor-openspec.mjs` 与 `docs/upstream-sync.md` 的步骤重新生成，不得手工改写任何来自上游的文件。
 - 设计 firefly 自身变更时，直接修改受管资产、脚本和测试；本地方案可留在被忽略目录，但不得进入发布资产或 Git 提交。
 
 ## 平台能力基线
