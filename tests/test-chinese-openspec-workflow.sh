@@ -77,12 +77,16 @@ if command -v openspec >/dev/null 2>&1; then
     fi
     printf '%s\n' "$unready" > unready.log
     assert_file_contains unready.log 'chinese-export'
-    mkdir -p "$change/specs/export"
+    mkdir -p "$change/specs/export" openspec/think
     printf '## Why\n\n验证中文需求。\n\n## What Changes\n\n- 增加导出。\n' > "$change/proposal.md"
     "$runtime" show --json > show.json
     assert_file_contains show.json '"chinese-export"'
     purpose='该能力为需要离线核对数据的用户提供导出文件。用户完成查询后可以保留当次结果，以便在后续对账时复核相同的数据范围和内容。'
-    printf '## Purpose\n\n%s\n\n## ADDED Requirements\n\n### Requirement: 导出\n系统必须支持导出。\n\n#### Scenario: 导出成功\n- **WHEN** 用户发起导出\n- **THEN** 系统返回文件\n' "$purpose" > "$change/specs/export/spec.md"
+    # The delta carries the stable ID of its scenario and its Source line, as
+    # the delta spec contract requires. The record file the line names lives
+    # in the original project, which is where the adapter resolves it.
+    printf '# 需求记录\n\n## 导出\n\n- 用户原话：需要离线核对数据，导出当次查询结果。\n' > openspec/think/2026-11-24-chinese-export.md
+    printf '## Purpose\n\n%s\n\n## ADDED Requirements\n\n### Requirement: 导出\n系统必须支持导出。\n\n#### Scenario: 导出成功 (S-001)\n- **WHEN** 用户发起导出\n- **THEN** 系统返回文件\n- **Source:** user-words — openspec/think/2026-11-24-chinese-export.md, entry "导出"\n' "$purpose" > "$change/specs/export/spec.md"
     mv openspec/config.yaml openspec/config.yml
     (cd openspec && "$runtime" tasks chinese-export) > tasks.log
     assert_file_contains tasks.log '尚未生成任务表'
@@ -104,5 +108,10 @@ if command -v openspec >/dev/null 2>&1; then
       "$runtime" validate all --root "$project"
     fi
   )
+else
+  # A missing backend is reported as a skip (exit 77), never passed
+  # over in silence: a green run must mean the real-backend cases ran.
+  echo "SKIP: openspec is not installed; the real-backend cases did not run" >&2
+  exit 77
 fi
 echo "Chinese OpenSpec workflow test passed"

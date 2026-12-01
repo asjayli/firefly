@@ -219,3 +219,5 @@
 # Superseded rules: the verdict value read alone; a note on a task item.
 -: the latest `## Ready decision` row must be `ACCEPT` and not `historical`
 -: a blocker note on the unfinished item
+# The coverage check is run before the package is built.
++output: complete what it lists as `missing` or `stale` before the package is built

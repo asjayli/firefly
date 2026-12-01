@@ -329,3 +329,8 @@
 # verdict row, and a reviewer's name is never a field of `brief.md`.
 -: the stored return and the verdict row
 -: [REVIEWER_NAME]
+# The brief sent to every reviewer: one reproducible counterexample blocks
+# (mutation check: removing it must fail the lint).
++verdict-or-state: One reproducible counterexample blocks. Say how to reproduce it.
+# The coverage check names the rows that support no conclusion.
++verdict-or-state: A row it names supports no `ACCEPT`

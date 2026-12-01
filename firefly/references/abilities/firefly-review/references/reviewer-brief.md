@@ -35,7 +35,7 @@ The mandate says what the controller may do with your return: arrange a repair u
 
 ## The review package is the change
 
-[PACKAGE_DIFF_PATH] is the authoritative view of the implementation. Read it once. Do not re-derive the change with Git. It leaves out `openspec/changes/` and `openspec/think/`: read the spec, the tasks and the records from the carriers named above. If it is missing or unreadable, stop and return no verdict: say that the package is unavailable and name its path. Do not rebuild it from the commit range.
+[PACKAGE_DIFF_PATH] is the authoritative view of the implementation. Read it once. Do not re-derive the change with Git. Its first lines state its size and the digest of what follows them. A package that says it is over 3000 lines is read in parts, and your return says so; a binary file it names is one you cannot read in the package, and belongs in your reservations unless other evidence covers it. It leaves out `openspec/changes/` and `openspec/think/`: read the spec, the tasks and the records from the carriers named above. If it is missing or unreadable, stop and return no verdict: say that the package is unavailable and name its path. Do not rebuild it from the commit range.
 
 ## Read-only
 

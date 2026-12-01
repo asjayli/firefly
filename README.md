@@ -18,7 +18,7 @@ firefly 把用户的委托转成可验收的交付物：调查给出有依据的
 
 - 把一次委托转成可验收的交付物：四个委托入口（查清原因 / 给出方案暂不实现 / 实现已获准方案 / 评审这个候选）各有明确的终点与证据要求。
 - 以子命令为授权边界：`firefly think`、`firefly implement <change>` 这类命名入口直接进入对应技能；命令名固定终点，不附带无关效果，调查不会升级成改代码。
-- 提供 23 个技能与一组运行时子命令（`init` / `doctor` / `repair` / `validate` / `tasks` / `diagram` / `snapshot` / `record`），并管理全局受管资源的安装、检查与修复。
+- 提供 24 个技能与一组运行时子命令（`init` / `doctor` / `repair` / `validate` / `coverage` / `tasks` / `diagram` / `snapshot` / `record`），并管理全局受管资源的安装、检查与修复。
 - 按逆向回答状态提问：被问「都做完了吗」时先对账并重跑核验命令，回答以计数开头，未完成项与受阻项逐条列在已完成项之前；环境性阻塞一经确立即上报并附解锁选项。
 
 ### firefly 不做什么
@@ -36,7 +36,7 @@ firefly 把用户的委托转成可验收的交付物：调查给出有依据的
 npx skills@latest add asjayli/firefly
 ```
 
-首次执行允许写入的工作流时，Agent 会从技能包安装 `~/.local/bin/firefly` 和修复基线，然后继续当前任务。受管运行时保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime/firefly`。已有健康的受管命令会直接复用。帮助和只读查询直接使用技能包，不触发安装。如果宿主限制写入用户目录，可在终端手动执行 `bash <技能目录>/scripts/manage.sh bootstrap`。命令目录需要在 `PATH` 中，也可以直接执行 `~/.local/bin/firefly doctor`。
+首次执行允许写入的工作流时，Agent 会从技能包安装 `~/.local/bin/firefly` 和修复基线，然后继续当前任务。受管运行时保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime/firefly`。已有健康的受管命令会直接复用；受管运行时落后于技能包时 bootstrap 报告 `STALE`，加 `--sync` 即更新并保留旧副本。帮助和只读查询直接使用技能包，不触发安装。如果宿主限制写入用户目录，可在终端手动执行 `bash <技能目录>/scripts/manage.sh bootstrap`。命令目录需要在 `PATH` 中，也可以直接执行 `~/.local/bin/firefly doctor`。
 
 ### 手动受管安装
 
@@ -56,7 +56,7 @@ bash firefly/scripts/manage.sh install --skills-dir /path/to/skills --bin-dir "$
 bash firefly/scripts/manage.sh repair --skills-dir /path/to/skills
 ```
 
-通过 `npx skills` 更新或卸载时，操作的是宿主技能目录。已安装的全局运行时会继续保留。要更新首次调用生成的全局运行时，从新版源码运行原生安装命令，把 `--skills-dir` 指向 `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime`，把 `--bin-dir` 指向当前命令目录。要卸载这份运行时，移除它的命令链接和受管运行时目录。对于自行指定位置的原生安装，使用原来的对应目录。
+通过 `npx skills` 更新或卸载时，操作的是宿主技能目录。已安装的全局运行时会继续保留。要更新首次调用生成的全局运行时，从新版技能目录运行 `bash <技能目录>/scripts/manage.sh bootstrap --sync`，旧副本保留为备份。要卸载这份运行时，移除它的命令链接和受管运行时目录。对于自行指定位置的原生安装，使用原来的对应目录。
 
 ## 技能能力
 
@@ -111,10 +111,11 @@ firefly status                # 查看唯一活跃变更的制品状态
 firefly status --help         # 查看变更 ID 的含义、来源和省略规则
 firefly spec --help           # 查看规格后端的命令和参数
 firefly diagram <功能> <目录>   # 生成带时间戳的 .mmd 与渲染 .svg
-firefly doctor                # 检查当前平台受管资产（OK/MISS/DRIFT），不改文件
+firefly doctor                # 检查当前平台受管资产（OK/MISS/DRIFT），不改文件；指定 --skills-dir 时另比较该副本与当前运行时，并核对本机 OpenSpec 版本
 firefly repair                # 修复缺失或漂移的受管资产，替换前保留备份
-firefly snapshot worktree     # 固定工作树候选快照；--spec/--tasks 查两包版本
+firefly snapshot worktree     # 固定工作树候选快照；--spec/--tasks 查两包版本；--ignored 报告被忽略的文件数
 firefly record <子命令>        # 向交接载体追加一条经校验的记录行
+firefly coverage <变更ID>      # 只读对账 scenario map 与观察记录（缺失、过期、非 pass 的行）
 ```
 
 `firefly next` 是技能侧的只读入口：从会话与项目中提取已完成、未兑现与待展开的信号，按风险清障、兑现承诺、续作、推进、清债的次序提出 3–5 项建议，每项带证据来源、完成标准与对应的 firefly 入口；无信号时如实报告，不编造条目。
@@ -148,7 +149,7 @@ firefly validate all --root <项目根目录>
 
 适配器同时校验主规格和活跃变更，且只支持 `spec-driven` schema；不支持中文章节或标题，必须继续使用 `## Requirements`、`### Requirement:` 和 `#### Scenario:` 等 OpenSpec 结构关键字。
 
-用 `firefly validate <变更ID>` 只校验该活跃变更和对应主规格。校验在同一临时副本中完成，成功时输出注入前的输入 SHA-256。受管基线损坏时，从完整源包重新运行安装命令即可重建。记录命令使用 `flock` 串行更新同一目录中的账本。
+用 `firefly validate <变更ID>` 只校验该活跃变更和对应主规格。校验在同一临时副本中完成，成功时输出注入前的输入 SHA-256。校验同时检查变更规格：每个场景带稳定 ID `(S-数字)` 与一条指向现有记录的 `Source` 行，缺失即失败；弱化词与不可验证的断言作为警告输出。受管基线损坏时，从完整源包重新运行安装命令即可重建。记录命令使用 `flock` 串行更新同一目录中的账本。
 
 ## 运行依赖
 

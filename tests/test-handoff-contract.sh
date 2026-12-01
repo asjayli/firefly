@@ -149,7 +149,7 @@ for text in \
   'A row that lacks either of the last two supports no `ACCEPT`' \
   'one more each time something calls for the comparison again after one that ended in `REVISE` or `INSUFFICIENT_EVIDENCE`' \
   'a package directory without `package.diff` is read as one' \
-  '`--note` carries three things and is never omitted, though the recorder does not enforce it' \
+  '`--note` carries three things and is required' \
   'the required roles with the non-author identity of each, which the dispatch rows carry' \
   'firefly-debug writes back the trigger input, the expected result and the cause of a diagnosis' \
   'A return is `historical` only for a package the ledger shows as dispatched' \
@@ -172,16 +172,23 @@ do
 done
 echo "handoff contract: review fixes present"
 
-# 3c. The Recording section names all six recorder subcommands and the
+# 3c. The Recording section names all seven recorder subcommands and the
 #     snapshot command, and forbids hand-written rows.
 expect_text '## Recording'
 for call in 'firefly record mandate' 'firefly record observe' 'firefly record ready' \
-  'firefly record verdict' 'firefly record dispatch' 'firefly record budget' 'firefly snapshot worktree'
+  'firefly record verdict' 'firefly record dispatch' 'firefly record budget' 'firefly record gate' 'firefly snapshot worktree'
 do
   expect_text "$call"
 done
+# Rows follow rows, evidence is a file, and the finish gate leaves its inputs.
+expect_text 'A verdict row is written only behind the `sent` row of the same package, role and reviewer'
+expect_text 'a `failed` row stands alone'
+expect_text 'names a non-empty regular file'
+expect_text 'the recorder refuses any other'
+expect_text 'writes the inputs of one run of the finish gate to `## Finish gates`'
+
 expect_text 'A skill never hand-writes one of these table rows'
-echo "handoff contract: Recording section lists the six subcommands"
+echo "handoff contract: Recording section lists the seven subcommands"
 
 # expect_absent <text> — a retired rule must not come back.
 expect_absent() {
@@ -192,6 +199,9 @@ expect_absent() {
   count=$((count + 1))
 }
 
+# 4b. Append only is the root of every record: neither an observation nor a
+# verdict is ever rewritten. A removed sentence must fail here.
+expect_text '**Append only.** Never write back to an old observation. Never rewrite an old verdict.'
 
 # 5. Rules that were tried and withdrawn stay out.
 for retired_rule in 'the window' 'is not edited' 'before the candidate snapshot of the implementation is fixed' 'kept at their committed state' 'the records that cite the old version lapse together' 'What counts as affected is read from the versions a record cites'; do

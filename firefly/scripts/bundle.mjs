@@ -47,9 +47,11 @@ export function verifyBundle(root, entrypoint = 'SKILL.md') {
   const first = requireFile(path.join(root, entrypoint));
   requireFile(path.join(root, 'LICENSE'));
   requireFile(path.join(root, 'references', 'upstreams.json'));
-  requireFile(path.join(root, 'scripts', 'record-markdown.sh'));
+  for (const script of ['record-markdown.sh', 'record-ledger.sh', 'record-usage.sh', 'ledger-keep.sh']) {
+    requireFile(path.join(root, 'scripts', script));
+  }
   for (const script of scripts) requireFile(path.join(root, 'scripts', script), true);
-  for (const script of ['manage.mjs', 'bundle.mjs', 'continuation.mjs', 'project-config.mjs', 'project-paths.mjs', 'spec-commands.mjs', 'validate-openspec-cn.mjs']) {
+  for (const script of ['manage.mjs', 'bundle.mjs', 'continuation.mjs', 'project-config.mjs', 'project-paths.mjs', 'spec-commands.mjs', 'upstream-check.mjs', 'ledger-summary.mjs', 'coverage.mjs', 'validate-openspec-cn.mjs']) {
     requireFile(path.join(root, 'scripts', script));
   }
   for (const directory of directories) {

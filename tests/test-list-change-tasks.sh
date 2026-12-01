@@ -87,12 +87,25 @@ assert_contains "$scoped" "Pending alpha task"
 assert_not_contains "$scoped" "Related link"
 assert_not_contains "$scoped" "First beta task"
 mkdir "$project_dir/openspec/changes/all"
+touch "$project_dir/openspec/changes/all/.openspec.yaml"
 printf '%s\n' '- [ ] Literal all task' > "$project_dir/openspec/changes/all/tasks.md"
 literal="$("$SCRIPT" --root "$project_dir" -- all)"
 assert_contains "$literal" "Literal all task"
 assert_not_contains "$literal" "First alpha task"
 mkdir "$project_dir/openspec/changes/unplanned"
+touch "$project_dir/openspec/changes/unplanned/.openspec.yaml"
 assert_contains "$("$SCRIPT" unplanned --root "$project_dir")" "尚未生成任务表"
+# A draft directory holds neither a proposal.md nor an .openspec.yaml: it is
+# no active change. `all` leaves it out, and naming it is refused.
+mkdir "$project_dir/openspec/changes/draft"
+printf '%s\n' '- [ ] Draft task' > "$project_dir/openspec/changes/draft/tasks.md"
+status=0
+draft="$("$SCRIPT" --root "$project_dir" draft 2>&1)" || status=$?
+if [[ "$status" -ne 2 ]]; then
+  echo "expected a named draft directory to be refused with exit 2, got $status" >&2
+  exit 1
+fi
+assert_contains "$draft" "未找到活跃变更：draft"
 
 output="$("$SCRIPT" all --root "$project_dir")"
 
@@ -102,6 +115,7 @@ assert_contains "$output" "🗂️ beta"
 assert_contains "$output" "First alpha task"
 assert_contains "$output" "First beta task"
 assert_contains "$output" "Second beta task"
+assert_not_contains "$output" "Draft task"
 assert_contains "$output" "Literal all task"
 assert_contains "$output" "变更 unplanned 尚未生成任务表"
 assert_not_contains "$output" "Done alpha task"

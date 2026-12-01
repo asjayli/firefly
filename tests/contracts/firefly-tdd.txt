@@ -70,3 +70,6 @@
 -: the assertion is relaxed until it passes
 -: a skipped check is recorded `pass`
 -: counts without the failing run
+# The red run comes first: on the unchanged baseline, before any file of the
+# group's implementation changes (mutation check: removing it must fail).
++mandate: Run the test on the unchanged baseline, before any file of the task group's implementation is modified

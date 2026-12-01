@@ -9,7 +9,8 @@ const help = {
   <变更ID>  必填。使用小写短横线命名。all 和 archive 为保留字。
              示例：firefly new export-report（创建名为 export-report 的变更）。`,
   list: `用法：firefly list [--json]
-  列出活跃变更及其 ID。若已有 ID 为 all，使用 validate -- all 或 tasks -- all 精确定位。
+  列出活跃变更及其 ID。活跃变更是 openspec/changes 下含 proposal.md、非 archive 且不以点开头的目录。
+  若已有 ID 为 all，使用 validate -- all 或 tasks -- all 精确定位。
   --json  可选。输出 JSON，供脚本和 Agent 读取。
 示例：firefly list --json。`,
   status: '查看变更的制品进度。',
@@ -70,6 +71,40 @@ function runSpec(args) {
   return runBackend([command, ...forwarded], cwd).status;
 }
 
+// listChanges <root> <json> — `openspec list`, kept to the active changes. A
+// backend that prints no JSON is passed through as it is.
+function listChanges(root, json) {
+  const result = spawnSync('openspec', ['list', '--json'], { cwd: root, encoding: 'utf8' });
+  if (result.error?.code === 'ENOENT') {
+    console.error('未找到规格后端。请安装 OpenSpec 并将其加入 PATH。');
+    return 127;
+  }
+  if (result.error) throw result.error;
+  if (result.signal) process.kill(process.pid, result.signal);
+  process.stderr.write(result.stderr ?? '');
+  let listing;
+  try {
+    listing = JSON.parse(result.stdout ?? '');
+  } catch {
+    process.stdout.write(result.stdout ?? '');
+    return result.status ?? 1;
+  }
+  if (result.status !== 0) {
+    process.stdout.write(result.stdout ?? '');
+    return result.status;
+  }
+  const active = new Set(activeChangeIds(root));
+  const changes = (Array.isArray(listing?.changes) ? listing.changes : [])
+    .filter(change => active.has(change?.name));
+  if (json) {
+    console.log(JSON.stringify({ ...listing, changes }, null, 2));
+  } else {
+    console.log('Changes:');
+    for (const change of changes) console.log(`  ${change.name}   ${change.status ?? ''}   ${change.lastModified ?? ''}`);
+  }
+  return 0;
+}
+
 function resolveChange(root) {
   const ids = activeChangeIds(root);
   if (ids.length === 1) return { id: ids[0] };
@@ -90,7 +125,7 @@ function main(command, args) {
 
   const json = values.json ? ['--json'] : [];
   if (values.root === '') throw new Error('--root 需要项目根目录。');
-  if (command === 'list' && positionals.length === 0) return runBackend(['list', ...json], projectRoot(values.root)).status;
+  if (command === 'list' && positionals.length === 0) return listChanges(projectRoot(values.root), Boolean(values.json));
   if (command === 'new' && positionals.length === 1 && !['archive', 'all'].includes(positionals[0]) &&
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(positionals[0])) {
     const root = projectRoot(values.root);
@@ -106,6 +141,10 @@ function main(command, args) {
     if (selection.status !== undefined) return selection.status;
     const { id } = selection;
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || id === 'archive') throw new Error('变更 ID 无效。');
+    if (explicit !== undefined && !activeChangeIds(root).includes(id)) {
+      console.error(`未找到活跃变更：${id}`);
+      return 2;
+    }
     const directory = path.join(root, 'openspec', 'changes', id);
     if (fs.existsSync(directory)) localPath(root, directory);
     if (explicit === undefined && !values.json) console.error(`当前变更：${id}`);

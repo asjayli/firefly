@@ -4,13 +4,27 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { activeChangeIds, localPath, projectRoot } from './project-paths.mjs';
+import { activeChangeIds, changeDirIds, localPath, projectRoot } from './project-paths.mjs';
 
 const ENGLISH_MODAL_PATTERN = /\b(?:SHALL|MUST)\b/;
 const CHINESE_MODAL_PATTERN = /必须|不得|禁止|应当/;
 const REQUIREMENT_HEADER_PATTERN = /^###\s+Requirement:\s*(.+)\s*$/i;
 const SCENARIO_HEADER_PATTERN = /^####\s+/;
 const METADATA_PATTERN = /^\*\*[^*]+\*\*:/;
+// Delta spec lint (firefly-propose guide, section 3): every scenario carries
+// a stable ID and one Source line; wording is judged by the two word lists.
+const SCENARIO_TITLE_PATTERN = /^####\s+Scenario\s*:/i;
+const SCENARIO_ID_PATTERN = /\((S-\d+)\)$/;
+const HEADING_PATTERN = /^#{2,4}\s+/;
+const SOURCE_LINE_PATTERN = /^-\s*\*\*Source:\*\*\s*(.*)$/;
+const SOURCE_KINDS = ['user-words', 'owner-confirmed', 'agent-inference'];
+const SOURCE_EXAMPLE = '- **Source:** user-words — openspec/think/2026-11-24-minutes.md, entry "Restated Understanding"';
+const ASSERTION_LINE_PATTERN = /^-\s*\*\*(?:WHEN|AND|THEN|BUT)\*\*/i;
+const THEN_LINE_PATTERN = /^-\s*\*\*THEN\*\*/i;
+// W1: a requirement cannot be decided from these words.
+const WEAKENING_WORDS = ['尽量', '尽可能', '适当', '合理', '必要时', '视情况', '酌情'];
+// W2: no acceptance check can verify these words.
+const UNVERIFIABLE_WORDS = ['良好', '正确', '正常', '合理', '尽快', '及时', '符合预期', '符合要求', '按预期'];
 const UNSUPPORTED_CHINESE_STRUCTURE = [
   { pattern: /^##\s+需求\s*$/, name: '## 需求' },
   { pattern: /^###\s+需求\s*:/, name: '### 需求:' },
@@ -88,7 +102,107 @@ function findUnsupportedStructure(lines) {
   return undefined;
 }
 
-function inspectSpec(root, filePath, mainSpec) {
+// E2: the content of one Source line. The path is the text after the em dash
+// and before the first comma, resolved against the original project root
+// (never the staging copy, which holds no record files). An absolute path is
+// used as is.
+function sourceLineIssues(relativePath, { index, text }, project) {
+  const location = `${relativePath}:${index + 1}`;
+  const content = text.match(SOURCE_LINE_PATTERN)[1].trim();
+  const dash = content.indexOf('—');
+  if (dash < 0) return [`${location} Source 缺少分隔符「—」（U+2014），应形如 ${SOURCE_EXAMPLE}`];
+  const kind = content.slice(0, dash).trim();
+  if (!SOURCE_KINDS.includes(kind)) {
+    return [`${location} Source 的 kind 非法：「${kind}」，只能是 ${SOURCE_KINDS.join('、')}`];
+  }
+  // A doubled em dash, the Chinese dash ——, separates the same way.
+  const pointer = content.slice(dash).replace(/^—+/, '').split(/[,，]/)[0].trim();
+  if (!pointer) return [`${location} Source 未给出需求记录文件，应形如 ${SOURCE_EXAMPLE}`];
+  const record = fs.statSync(path.resolve(project, pointer), { throwIfNoEntry: false });
+  if (!record?.isFile()) {
+    return [`${location} Source 指向的需求记录文件不存在：${pointer}（相对项目根解析，也可写绝对路径）`];
+  }
+  return [];
+}
+
+// E1 and E2 over the delta sections: every scenario heading ends with a stable
+// ID that no other scenario of the same change uses, and the block up to the
+// next heading holds exactly one Source line.
+function scenarioIssues(relativePath, lines, ranges, delta) {
+  const issues = [];
+  let scenario;
+  const close = () => {
+    if (!scenario) return;
+    const location = `${relativePath}:${scenario.index + 1}`;
+    if (scenario.sources.length === 0) {
+      issues.push(`${location} Scenario 缺少 Source 行，应形如 ${SOURCE_EXAMPLE}`);
+    } else if (scenario.sources.length > 1) {
+      issues.push(`${location} Scenario 有 ${scenario.sources.length} 条 Source 行，每个场景恰有一条`);
+    }
+    for (const source of scenario.sources) issues.push(...sourceLineIssues(relativePath, source, delta.project));
+    scenario = undefined;
+  };
+  for (const { start, end } of ranges) {
+    for (let index = start + 1; index < end; index += 1) {
+      const text = lines[index].trim();
+      if (SCENARIO_TITLE_PATTERN.test(text)) {
+        close();
+        const id = text.match(SCENARIO_ID_PATTERN)?.[1];
+        const seen = id === undefined ? undefined : delta.scenarioIds.get(id);
+        if (id === undefined) {
+          issues.push(`${relativePath}:${index + 1} Scenario 标题缺少稳定 ID，应以 (S-数字) 结尾，如 ${text} (S-001)`);
+        } else if (seen) {
+          issues.push(`${relativePath}:${index + 1} Scenario ID 重复：(${id}) 已在 ${seen} 使用`);
+        } else {
+          delta.scenarioIds.set(id, `${relativePath}:${index + 1}`);
+        }
+        scenario = { index, sources: [] };
+      } else if (HEADING_PATTERN.test(text)) {
+        close();
+      } else if (scenario && SOURCE_LINE_PATTERN.test(text)) {
+        scenario.sources.push({ index, text });
+      }
+    }
+    close();
+  }
+  return issues;
+}
+
+// W1 and W2: a weakening word in a requirement body line or an assertion
+// line, and a word no check can verify in a THEN line. A word both lists
+// hold, such as 合理, is reported once on a THEN line, under W2.
+function wordingWarnings(relativePath, lines, ranges) {
+  const warnings = [];
+  const report = (index, text, then) => {
+    const unverifiable = then ? UNVERIFIABLE_WORDS.filter(word => text.includes(word)) : [];
+    const weakening = WEAKENING_WORDS.filter(word => text.includes(word) && !unverifiable.includes(word));
+    const location = `${relativePath}:${index + 1}`;
+    if (unverifiable.length) {
+      warnings.push(`${location} THEN 含不可验证词「${unverifiable.join('、')}」（W2：${UNVERIFIABLE_WORDS.join('、')} 不能作为验收依据，请改写为可观察的结果）`);
+    }
+    if (weakening.length) {
+      warnings.push(`${location} 含弱化词「${weakening.join('、')}」（W1：${WEAKENING_WORDS.join('、')} 使需求不可判定，请改写为明确的条件或数量）`);
+    }
+  };
+  for (const { start, end } of ranges) {
+    for (let index = start + 1; index < end; index += 1) {
+      const text = lines[index].trim();
+      if (ASSERTION_LINE_PATTERN.test(text)) report(index, text, THEN_LINE_PATTERN.test(text));
+      if (!REQUIREMENT_HEADER_PATTERN.test(text)) continue;
+      // An assertion line placed in a requirement body is reported once, as an
+      // assertion.
+      for (const entry of findRequirementBody(lines, index, end)) {
+        if (!ASSERTION_LINE_PATTERN.test(entry.text)) report(entry.index, entry.text, false);
+      }
+    }
+  }
+  return warnings;
+}
+
+// `delta` is given for the delta spec of a change only: `{ project, scenarioIds }`,
+// where project is the original project root and scenarioIds the IDs seen so
+// far in the change the file belongs to.
+function inspectSpec(root, filePath, mainSpec, delta) {
   const relativePath = path.relative(root, filePath);
   const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
   const unsupported = findUnsupportedStructure(lines);
@@ -96,12 +210,14 @@ function inspectSpec(root, filePath, mainSpec) {
     return {
       issues: [`${relativePath}:${unsupported.index + 1} 不支持中文结构标题 ${unsupported.name}；请保留 OpenSpec 英文结构标题`],
       injections: [],
+      warnings: [],
     };
   }
 
   const issues = [];
   const injections = [];
-  for (const { start, end } of sectionRanges(lines, mainSpec)) {
+  const ranges = sectionRanges(lines, mainSpec);
+  for (const { start, end } of ranges) {
     for (let index = start + 1; index < end; index += 1) {
       if (!REQUIREMENT_HEADER_PATTERN.test(lines[index])) continue;
       const body = findRequirementBody(lines, index, end);
@@ -120,7 +236,13 @@ function inspectSpec(root, filePath, mainSpec) {
       if (!hasEnglishModal && chineseModal) injections.push(chineseModal.index);
     }
   }
-  return { issues, injections };
+  if (!delta) return { issues, injections, warnings: [] };
+  // The lint reads the staged content as copied, before any modal is injected.
+  return {
+    issues: [...issues, ...scenarioIssues(relativePath, lines, ranges, delta)],
+    injections,
+    warnings: wordingWarnings(relativePath, lines, ranges),
+  };
 }
 
 function parseSchema(config) {
@@ -162,24 +284,36 @@ function requireSpecDriven(configPath) {
   }
 }
 
+// The spec files of every active change. The set of active changes comes from
+// project-paths.mjs alone.
 function activeChangeFiles(root) {
-  const changesDir = path.join(root, 'openspec', 'changes');
-  if (!fs.existsSync(changesDir)) return [];
-  return fs.readdirSync(changesDir, { withFileTypes: true }).flatMap(entry => {
-    if (!entry.isDirectory() || entry.name === 'archive' || entry.name.startsWith('.')) return [];
-    const changeDir = path.join(changesDir, entry.name);
-    if (!fs.existsSync(path.join(changeDir, 'proposal.md'))) return [];
-    return specFiles(path.join(changeDir, 'specs'));
-  });
+  return activeChangeIds(root).flatMap(id => specFiles(path.join(root, 'openspec', 'changes', id, 'specs')));
 }
 
-function collectInspections(root) {
+// The change a staged delta spec belongs to: openspec/changes/<id>/specs/**.
+function changeIdOf(root, filePath) {
+  return path.relative(path.join(root, 'openspec', 'changes'), filePath).split(path.sep)[0];
+}
+
+// `project` is the original project root: a Source line names a record file
+// there, which the staging copy does not hold.
+function collectInspections(root, project) {
   const mainFiles = specFiles(path.join(root, 'openspec', 'specs'));
   const changeFiles = activeChangeFiles(root);
+  // Scenario IDs are unique within one change, across all of its spec files.
+  const idsByChange = new Map();
+  const deltaContext = filePath => {
+    const changeId = changeIdOf(root, filePath);
+    if (!idsByChange.has(changeId)) idsByChange.set(changeId, new Map());
+    return { project, scenarioIds: idsByChange.get(changeId) };
+  };
   return [
     ...mainFiles.map(filePath => ({ filePath, mainSpec: true })),
     ...changeFiles.map(filePath => ({ filePath, mainSpec: false })),
-  ].map(entry => ({ ...entry, ...inspectSpec(root, entry.filePath, entry.mainSpec) }));
+  ].map(entry => ({
+    ...entry,
+    ...inspectSpec(root, entry.filePath, entry.mainSpec, entry.mainSpec ? undefined : deltaContext(entry.filePath)),
+  }));
 }
 
 function copyTreeDereferenced(src, dst, root, ancestors = new Set()) {
@@ -216,8 +350,6 @@ function stageInputs(root, stagingRoot, change) {
   fs.mkdirSync(path.join(target, 'changes'), { recursive: true });
   fs.mkdirSync(path.join(target, 'specs'), { recursive: true });
   const names = change ? [change] : activeChangeIds(root);
-  const incomplete = names.filter(name => !fs.existsSync(path.join(source, 'changes', name, 'proposal.md')));
-  if (incomplete.length) throw new Error(`未找到活跃变更的 proposal.md：${incomplete.join('、')}`);
   for (const name of names) {
     const relative = path.join('changes', name);
     for (const entry of ['proposal.md', 'design.md', 'tasks.md', '.openspec.yaml', 'specs']) {
@@ -297,15 +429,26 @@ function main() {
     return 2;
   }
   const { root, change } = options;
+  const project = projectRoot(root);
+  // A change directory with neither a proposal.md nor an .openspec.yaml is a
+  // draft: it is skipped and named, never validated and never fatal.
+  const skipped = changeDirIds(project).filter(id => id !== change && !activeChangeIds(project).includes(id));
+  if (skipped.length) console.error(`已忽略非变更目录（无 proposal.md 与 .openspec.yaml）：${skipped.join('、')}`);
+  if (change && !activeChangeIds(project).includes(change)) {
+    console.error(`未找到活跃变更：${change}`);
+    return 2;
+  }
   const stagingRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'firefly-openspec-cn-'));
   try {
-    stageInputs(projectRoot(root), stagingRoot, change);
-    const inspections = collectInspections(stagingRoot);
+    stageInputs(project, stagingRoot, change);
+    const inspections = collectInspections(stagingRoot, project);
     const issues = inspections.flatMap(inspection => inspection.issues);
-    if (issues.length) {
-      console.error(issues.join('\n'));
-      return 1;
-    }
+    const warnings = inspections.flatMap(inspection => inspection.warnings);
+    if (issues.length) console.error(issues.join('\n'));
+    // Warnings go to stderr ahead of the native output and never change the
+    // exit code.
+    if (warnings.length) console.error(warnings.map(warning => `warning: ${warning}`).join('\n'));
+    if (issues.length) return 1;
     const input = fingerprint(path.join(stagingRoot, 'openspec'));
     injectNativeModals(inspections);
     const status = runNativeValidation(stagingRoot, change);

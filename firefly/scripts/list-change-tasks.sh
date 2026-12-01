@@ -6,7 +6,7 @@ usage() {
   cat <<'EOF'
 用法：firefly tasks <变更ID|all> [--root 目录]
   变更ID  只读取该活跃变更的 tasks.md。用 firefly list 查询 ID。
-  all    遍历活跃变更，按变更元数据修改时间从早到晚列出未完成项。缺少元数据时使用目录时间。
+  all    遍历活跃变更（含 proposal.md 的变更目录），按变更元数据修改时间从早到晚列出未完成项。缺少元数据时使用目录时间。
   --root 可选。指定项目根，默认从当前目录向上查找本地项目。
 示例：firefly tasks all
       firefly tasks -- all（只查询 ID 恰好为 all 的变更）
@@ -57,6 +57,21 @@ if [[ -n "$project_dir" ]]; then
 else
   project_dir="$(node "$paths" root)"
 fi
+
+# The set of active changes comes from project-paths.mjs alone: a directory
+# under openspec/changes with a proposal.md, neither `archive` nor hidden.
+active=()
+while IFS= read -r id; do
+  [[ -n "$id" ]] && active+=("$id")
+done < <(node "$paths" changes "$project_dir")
+
+in_active() {
+  local id
+  for id in ${active[@]+"${active[@]}"}; do
+    [[ "$id" == "$1" ]] && return 0
+  done
+  return 1
+}
 
 # Cross-platform mtime: GNU stat uses -c '%Y', BSD/macOS stat uses -f '%m'.
 # Probe once with a stable target instead of sniffing `uname`.
@@ -118,7 +133,7 @@ fi
 printed=0
 if [[ "$target" != all || "$literal" == true ]]; then
   change_dir="$changes_root/$target"
-  [[ -d "$change_dir" ]] || refuse "未找到活跃变更：$target"
+  in_active "$target" || refuse "未找到活跃变更：$target"
   echo "📋 Active change tasks"
   print_change_tasks "$change_dir"
   if [[ "$printed" == 0 ]]; then printf '\n变更 %s 没有未完成任务。\n' "$target"; fi
@@ -128,8 +143,8 @@ fi
 tmp_list="$(mktemp)"
 trap 'rm -f "$tmp_list"' EXIT
 
-for change_dir in "$changes_root"/*; do
-  [[ -d "$change_dir" && "${change_dir##*/}" != "archive" ]] || continue
+for id in ${active[@]+"${active[@]}"}; do
+  change_dir="$changes_root/$id"
   check_link_target "$change_dir" || exit "$?"
   timestamp_source="$change_dir/.openspec.yaml"
   check_link_target "$timestamp_source" || exit "$?"

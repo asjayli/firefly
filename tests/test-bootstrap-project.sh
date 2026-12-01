@@ -103,6 +103,11 @@ if command -v openspec >/dev/null 2>&1; then
   test -d "$real_project/openspec/specs"
   test -d "$real_project/openspec/changes"
   test ! -e "$real_project/.codex"
+else
+  # A missing backend is reported as a skip (exit 77), never passed
+  # over in silence: a green run must mean the real-backend cases ran.
+  echo "SKIP: openspec is not installed; the real-backend cases did not run" >&2
+  exit 77
 fi
 
 # Robustness: a symbolic link anywhere in the project_dir path is refused.

@@ -32,7 +32,11 @@ export function projectRoot(explicit) {
   }
 }
 
-export function activeChangeIds(root) {
+// A change directory is neither `archive` nor hidden. An active one also
+// holds a proposal.md or the .openspec.yaml its scaffold wrote: a directory
+// with neither is a draft and no command lists, validates or reads it. Every
+// command takes both sets from here and nowhere else.
+export function changeDirIds(root) {
   const changes = path.join(root, 'openspec', 'changes');
   if (!fs.existsSync(changes)) return [];
   return fs.readdirSync(localPath(root, changes), { withFileTypes: true })
@@ -40,10 +44,17 @@ export function activeChangeIds(root) {
     .map(entry => entry.name).sort();
 }
 
+export function activeChangeIds(root) {
+  const changes = path.join(root, 'openspec', 'changes');
+  return changeDirIds(root).filter(id => ['proposal.md', '.openspec.yaml']
+    .some(marker => fs.existsSync(path.join(changes, id, marker))));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const [mode, ...args] = process.argv.slice(2);
     if (mode === 'root') console.log(projectRoot(args[0]));
+    else if (mode === 'changes') console.log(activeChangeIds(projectRoot(args[0])).join('\n'));
     else if (mode === 'within') for (const file of args.slice(1)) localPath(args[0], file);
     else throw new Error('未知路径检查操作。');
   } catch (error) {

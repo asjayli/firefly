@@ -28,29 +28,6 @@ assert_file_not_contains() {
   fi
 }
 
-assert_files_equal() {
-  local expected="$1"
-  local actual="$2"
-
-  if ! cmp -s "$expected" "$actual"; then
-    echo "expected managed mirror files to match: $expected $actual" >&2
-    exit 1
-  fi
-}
-
-assert_occurrences_at_least() {
-  local path="$1"
-  local needle="$2"
-  local minimum="$3"
-  local count
-
-  count="$({ grep -F -o -- "$needle" "$path" || true; } | wc -l | tr -d ' ')"
-  if (( count < minimum )); then
-    echo "expected $path to contain $needle at least $minimum times, found $count" >&2
-    exit 1
-  fi
-}
-
 assert_file_in_order() {
   local path="$1"
   shift
@@ -65,28 +42,6 @@ assert_file_in_order() {
     fi
     remaining="${remaining#*"$needle"}"
   done
-}
-
-assert_review_contract() {
-  local path="$1"
-
-  assert_file_in_order "$path" \
-    'Objective: the authorized outcome.' \
-    'Scope: the allowed repositories, changes, files, and systems.' \
-    'Constraints: the binding process, architecture, safety, and platform rules.' \
-    'Authorized effects: the writes and side effects allowed to the controller.' \
-    'Terminal condition: the state at which this workflow must stop.' \
-    'candidate producer identity' \
-    'candidate artifacts, action, or diff' \
-    'verification evidence' \
-    'assumptions and risks'
-  assert_file_in_order "$path" \
-    'reviewer fails to start, times out, crashes, or returns an invalid verdict' \
-    'reuse the unchanged review package' \
-    'at most two new independent review agents' \
-    'collected infrastructure evidence' \
-    'never infer `APPROVE`'
-  assert_file_contains "$path" 'The controller validates only reviewer identity, verdict structure, and supporting evidence; it does not recursively review the verdict.'
 }
 
 assert_controller_lifecycle() {
@@ -125,31 +80,6 @@ assert_file_in_order "$ROOT_DIR/firefly/references/abilities/firefly-archive/gui
   'Recover this inventory before planning another sync.' \
   'Stop on a third state' \
   'If the destination already contains this inventory'
-
-assert_obsolete_reviewer_lifecycle() {
-  local path="$1"
-
-  assert_file_contains "$path" 'An invalidated reviewer is obsolete and non-blocking.'
-  assert_file_contains "$path" 'A final-state check counts only reviewers that remain required for the current candidate.'
-}
-
-assert_template_function_contains() {
-  local path="$1"
-  local function_name="$2"
-  local needle="$3"
-  local function_body
-
-  function_body="$(awk -v function_name="$function_name" '
-    $0 == "export function " function_name "() {" { capture = 1 }
-    capture { print }
-    capture && /^}/ { exit }
-  ' "$path")"
-
-  if [[ "$function_body" != *"$needle"* ]]; then
-    echo "expected $path function $function_name to contain: $needle" >&2
-    exit 1
-  fi
-}
 
 firefly_paths=(
   "$ROOT_DIR/firefly/SKILL.md"

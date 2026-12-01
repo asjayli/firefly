@@ -40,10 +40,13 @@ trap 'rm -rf "$tmp_dir"' EXIT
 runtime_dir="$tmp_dir/runtime"
 mkdir -p "$runtime_dir"
 cp "$ROOT_DIR/firefly/scripts/firefly.sh" "$runtime_dir/firefly"
-cp "$ROOT_DIR/firefly/scripts/"{spec-commands,project-paths,bundle}.mjs "$runtime_dir/"
+cp "$ROOT_DIR/firefly/scripts/"{spec-commands,project-paths,bundle,upstream-check}.mjs "$runtime_dir/"
 
 cat > "$runtime_dir/validate-openspec-cn.mjs" <<'EOF'
 console.log(`validate ${process.argv.slice(2).join(' ')}`);
+EOF
+cat > "$runtime_dir/coverage.mjs" <<'EOF'
+console.log(`coverage ${process.argv.slice(2).join(' ')}`);
 EOF
 
 # A stub per runtime script, echoing its own name and the arguments it got.
@@ -63,6 +66,9 @@ assert_contains "$init_output" "bootstrap-project project"
 
 tasks_output="$("$runtime_dir/firefly" tasks all --root project)"
 assert_contains "$tasks_output" "list-change-tasks all --root project"
+
+coverage_output="$("$runtime_dir/firefly" coverage export-report --root project --json)"
+assert_contains "$coverage_output" "coverage export-report --root project --json"
 
 diagram_output="$("$runtime_dir/firefly" diagram feature-name out-dir)"
 assert_contains "$diagram_output" "firefly-diagram feature-name out-dir"
@@ -97,6 +103,12 @@ assert_contains "$(cat "$tmp_dir/stderr")" 'upstream stderr'
 export PATH="$tmp_dir/bin:$PATH"
 mkdir -p "$tmp_dir/project/openspec/changes/archive" "$tmp_dir/project/src"
 cd "$tmp_dir/project/src"
+# A change directory counts as active once it holds the scaffold's
+# .openspec.yaml, as `openspec new change` leaves it.
+new_change() {
+  mkdir -p "$tmp_dir/project/openspec/changes/$1"
+  touch "$tmp_dir/project/openspec/changes/$1/.openspec.yaml"
+}
 check_forwarding() {
   local expected="$1" status=0 output
   shift
@@ -109,27 +121,37 @@ check_forwarding() {
 }
 check_forwarding $'<new>\n<change>\n<report-export>' new report-export
 check_forwarding $'<list>\n<--json>' list --json
+new_change report-export
 check_forwarding $'<status>\n<--change>\n<report-export>\n<--json>' status report-export --json
 check_forwarding $'<show>\n<report-export>\n<--type>\n<change>\n<--json>' show report-export --json
 
+rm -rf "$tmp_dir/project/openspec/changes/report-export"
 for command in status show; do
   status=0
   output="$("$runtime_dir/firefly" "$command" --json 2>&1)" || status=$?
   assert_exit_code "$status" 2
   assert_contains "$output" '当前没有活跃变更'
   status=0
-  mkdir -p "$tmp_dir/project/openspec/changes/"{one,two}
+  new_change one
+  new_change two
+  # A draft directory with neither marker is not an active change.
+  mkdir -p "$tmp_dir/project/openspec/changes/draft"
   output="$("$runtime_dir/firefly" "$command" --json 2>&1)" || status=$?
   assert_exit_code "$status" 2
   assert_contains "$output" $'  one\n  two'
-  status=0
-  rmdir "$tmp_dir/project/openspec/changes/"{one,two}
-  mkdir -p "$tmp_dir/project/openspec/changes/"{only-change,archive/old}
+  assert_not_contains "$output" 'draft'
+  rm -rf "$tmp_dir/project/openspec/changes/"{one,two,draft}
+  new_change only-change
+  mkdir -p "$tmp_dir/project/openspec/changes/archive/old"
   output="$("$runtime_dir/firefly" "$command" 2>&1)" || status=$?
   assert_exit_code "$status" 42
   assert_contains "$output" '当前变更：only-change'
   assert_contains "$output" '<only-change>'
-  rmdir "$tmp_dir/project/openspec/changes/only-change"
+  rm -rf "$tmp_dir/project/openspec/changes/only-change"
+  # A named change that is not active is refused before the backend runs.
+  output="$("$runtime_dir/firefly" "$command" draft --json 2>&1)" || status=$?
+  assert_exit_code "$status" 2
+  assert_contains "$output" '未找到活跃变更：draft'
 done
 
 mkdir "$tmp_dir/no-openspec"

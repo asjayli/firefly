@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, firefly]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -22,7 +23,7 @@ jobs:
           npm install --global @fission-ai/openspec@2.2.0
 
       - name: Shellcheck
-        run: shellcheck -S warning scripts/*.sh firefly/scripts/*.sh tests/*.sh tests/cases/*.sh firefly/scripts/review-package firefly/scripts/task-brief firefly/scripts/sdd-workspace
+        run: shellcheck -S warning scripts/*.sh firefly/scripts/*.sh tests/*.sh tests/cases/*.sh tests/mutation/run.sh firefly/scripts/review-package firefly/scripts/task-brief firefly/scripts/sdd-workspace
 
       - name: Design projection check
         run: python3 docs/skill-proof/tools/verify-flynext.py
@@ -45,3 +46,24 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+
+  mutation:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.20.0'
+
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep util-linux
+          npm install --global @fission-ai/openspec@2.2.0
+
+      # Each mutation removes one control in a copy of the tree; the suite must
+      # fail on every one. Minutes long, so main and manual runs only.
+      - name: Mutation check
+        run: bash tests/mutation/run.sh

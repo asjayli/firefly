@@ -197,12 +197,30 @@ expect escalate '{"kind":"finish","required":["host-resume"],"conditions":[{"id"
 
 # Record the host handle and terminal disposition in the existing ledger.
 new_tmp_dir continuation
-mkdir -p "$FIREFLY_TMP_DIR/openspec/changes/sample"
+mkdir -p "$FIREFLY_TMP_DIR/openspec/changes/sample/specs/x"
+{
+  for id in 1 2 3 4 5 6; do printf '#### Scenario: concurrent observation %s (S-%s)\n' "$id" "$id"; done
+} > "$FIREFLY_TMP_DIR/openspec/changes/sample/specs/x/spec.md"
 git -C "$FIREFLY_TMP_DIR" init -q
 (
   cd "$FIREFLY_TMP_DIR"
   record="$root/firefly/scripts/firefly-record.sh"
   dispatch=(dispatch --change sample --package sample@ready.abc.def --role reviewer --agent review-a)
+  # A row that follows a dispatch is refused until that dispatch was sent.
+  if "$record" "${dispatch[@]}" --status returned; then
+    echo 'a returned row needs the sent row of the same dispatch' >&2
+    exit 1
+  fi
+  if "$record" "${dispatch[@]}" --status obsolete; then
+    echo 'an obsolete row needs the sent row of the same dispatch' >&2
+    exit 1
+  fi
+  if "$record" verdict --change sample --package sample@ready.abc.def --reviewer review-a --role reviewer \
+      --scenarios S-1 --verdict ACCEPT; then
+    echo 'a verdict needs the sent row of the same reviewer' >&2
+    exit 1
+  fi
+  test ! -e .superpowers
   "$record" "${dispatch[@]}" --status sent
   "$record" "${dispatch[@]}" --status started --handle host-review-1
   "$record" "${dispatch[@]}" --status obsolete --reason 'generation blocked'
@@ -234,7 +252,7 @@ git -C "$FIREFLY_TMP_DIR" init -q
   pids=()
   for id in 1 2 3 4 5 6; do
     "$record" observe --change sample --scenario "S-$id" --check check --candidate "$candidate" \
-      --spec abcdefabcdef --observer "verifier:worker-$id" --result unverified >/dev/null &
+      --spec abcdefabcdef --observer "verifier:worker-$id" --result unverified --note "concurrent run $id" >/dev/null &
     pids+=("$!")
   done
   for pid in "${pids[@]}"; do wait "$pid"; done

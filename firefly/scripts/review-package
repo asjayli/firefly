@@ -18,7 +18,14 @@
 # out openspec/changes/ and openspec/think/: a change's spec package, task
 # package and records are judged on their own and never show up as candidate
 # changes, not even as deletions when BASE is a commit that tracks them.
+#
+# Every package opens with its own size: the files it changes, the lines it
+# adds and removes, the binary files a diff cannot show, and the SHA-256 of
+# its content. A package over SIZE_THRESHOLD lines says so, because a reviewer
+# reading it in one call can lose the middle of it.
 set -euo pipefail
+
+SIZE_THRESHOLD=3000
 
 repo_root=$(git rev-parse --show-toplevel)
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -127,7 +134,8 @@ case "$out" in
 esac
 
 tmp_out=$(mktemp "$workspace/.review-package.XXXXXX")
-trap 'rm -f "$tmp_out"' EXIT
+tmp_body=$(mktemp "$workspace/.review-package-body.XXXXXX")
+trap 'rm -f "$tmp_out" "$tmp_body"' EXIT
 
 # What the diff never shows, on top of the package file itself when it sits
 # inside the repository.
@@ -136,45 +144,75 @@ if [ -n "$exclude" ]; then
   diff_pathspec+=(":(top,exclude,literal)$exclude")
 fi
 
+# The two forms differ in their header only; the body is written the same way.
 if [ -n "$candidate" ]; then
   {
     echo "# Review package: ${base}..${head}"
     echo "Candidate tree: $candidate"
-    echo
-    echo "## Commits"
-    if [ "$head" = "WORKTREE" ] && git -C "$repo_root" cat-file -e "${base}^{commit}" 2>/dev/null; then
-      git -C "$repo_root" log --oneline "${base}..HEAD"
-    else
-      echo "Baseline: $base"
-    fi
-    echo
-    echo "## Files changed"
-    git -C "$repo_root" diff --stat "$base" "$candidate" "${diff_pathspec[@]}"
-    echo
-    echo "## Diff"
-    git -C "$repo_root" diff -U10 "$base" "$candidate" "${diff_pathspec[@]}"
   } > "$tmp_out"
+  tree_arg=("$candidate")
+  log_range="${base}..HEAD"
 else
-  {
-    echo "# Review package: ${base}..${head}"
-    echo
-    echo "## Commits"
-    git -C "$repo_root" log --oneline "${base}..${head}"
-    echo
-    echo "## Files changed"
-    git -C "$repo_root" diff --stat "${base}..${head}" "${diff_pathspec[@]}"
-    echo
-    echo "## Diff"
-    git -C "$repo_root" diff -U10 "${base}..${head}" "${diff_pathspec[@]}"
-  } > "$tmp_out"
+  echo "# Review package: ${base}..${head}" > "$tmp_out"
+  tree_arg=()
+  log_range="${base}..${head}"
 fi
+{
+  echo
+  echo "## Commits"
+  if [ -z "$candidate" ] || git -C "$repo_root" cat-file -e "${base}^{commit}" 2>/dev/null; then
+    git -C "$repo_root" log --oneline "$log_range"
+  else
+    echo "Baseline: $base"
+  fi
+  echo
+  echo "## Files changed"
+  git -C "$repo_root" diff --stat "$base" ${tree_arg[@]+"${tree_arg[@]}"} "${diff_pathspec[@]}"
+  echo
+  echo "## Diff"
+  git -C "$repo_root" diff -U10 "$base" ${tree_arg[@]+"${tree_arg[@]}"} "${diff_pathspec[@]}"
+} > "$tmp_body"
+
+# Size and content of the package: what a reviewer is about to read.
+numstat=$(git -C "$repo_root" diff --numstat "$base" ${tree_arg[@]+"${tree_arg[@]}"} "${diff_pathspec[@]}")
+files=$(printf '%s\n' "$numstat" | grep -c . || true)
+added=$(printf '%s\n' "$numstat" | awk '$1 != "-" { sum += $1 } END { print sum + 0 }')
+removed=$(printf '%s\n' "$numstat" | awk '$1 != "-" { sum += $2 } END { print sum + 0 }')
+binary=$(printf '%s\n' "$numstat" | awk '$1 == "-" { print $3 }')
+binary_count=$(printf '%s\n' "$binary" | grep -c . || true)
+lines=$(wc -l < "$tmp_body" | tr -d ' ')
+{
+  printf '# Package summary: %s files, +%s -%s lines' "$files" "$added" "$removed"
+  if [ "$binary_count" -gt 0 ]; then
+    printf ', %s binary (%s)' "$binary_count" "$(printf '%s\n' "$binary" | tr '\n' ' ' | sed 's/ $//')"
+  fi
+  printf '\n'
+} >> "$tmp_out"
+if [ "$lines" -gt "$SIZE_THRESHOLD" ]; then
+  printf '# Review size: %s lines, over the %s-line threshold: read the package in parts, and say so in the return\n' "$lines" "$SIZE_THRESHOLD"
+else
+  printf '# Review size: %s lines\n' "$lines"
+fi >> "$tmp_out"
+# The digest covers the body that follows: it is computed before the body is
+# appended and never covers itself. Without a SHA-256 tool the line is left
+# out; the package is still complete.
+if command -v sha256sum >/dev/null 2>&1; then
+  printf '# Content SHA-256: %s\n' "$(sha256sum < "$tmp_body" | cut -d ' ' -f 1)" >> "$tmp_out"
+elif command -v shasum >/dev/null 2>&1; then
+  printf '# Content SHA-256: %s\n' "$(shasum -a 256 < "$tmp_body" | cut -d ' ' -f 1)" >> "$tmp_out"
+fi
+cat "$tmp_body" >> "$tmp_out"
+rm -f "$tmp_body"
 
 mv -f "$tmp_out" "$out"
 trap - EXIT
 
+if [ "$lines" -gt "$SIZE_THRESHOLD" ]; then
+  echo "review-package: the package is $lines lines, over the $SIZE_THRESHOLD-line threshold; a reviewer reading it in one call may lose the middle of it" >&2
+fi
 if [ -n "$candidate" ]; then
-  echo "wrote ${out}: worktree snapshot diff, $(wc -c < "$out" | tr -d ' ') bytes"
+  echo "wrote ${out}: worktree snapshot diff, $(wc -c < "$out" | tr -d ' ') bytes, $files files, $lines lines"
 else
   commits=$(git -C "$repo_root" rev-list --count "${base}..${head}")
-  echo "wrote ${out}: ${commits} commit(s), $(wc -c < "$out" | tr -d ' ') bytes"
+  echo "wrote ${out}: ${commits} commit(s), $(wc -c < "$out" | tr -d ' ') bytes, $files files, $lines lines"
 fi

@@ -22,6 +22,12 @@
 #   verdict   .superpowers/sdd/progress.md "## Review verdicts"
 #   dispatch  .superpowers/sdd/progress.md "## Review dispatches"
 #   budget    .superpowers/sdd/progress.md "## Repair budget"
+#   gate      .superpowers/sdd/progress.md "## Finish gates"; the inputs of one
+#             run of the finish gate, as continuation.md describes it
+#
+# After a row reaches the ledger, ledger-keep.sh stores that copy of it in
+# the object store under a ref of this working tree, so the ledger can be
+# read back should it be lost or overwritten.
 #
 # Exit codes: 0 recorded; 2 invalid input, nothing written; 3 an ACCEPT that
 # carries a reservation touching required behavior, nothing written.
@@ -45,12 +51,14 @@ ready:change spec tasks reviewer verdict note
 verdict:change package reviewer role scenarios verdict reservation
 dispatch:change package role agent status reason handle work worktree
 budget:change round scenario progress implementer note
+gate:change decision required condition work-ready dispatches note
 '
 
-# Options given on the command line as "name=value"; --reservation repeats,
-# so its values are collected apart.
+# Options given on the command line as "name=value"; --reservation and
+# --condition repeat, so their values are collected apart.
 OPTS=()
 RESERVATIONS=()
+CONDITIONS=()
 scope=()
 
 refuse() {
@@ -58,60 +66,7 @@ refuse() {
   exit "$EXIT_INVALID"
 }
 
-usage() {
-  cat <<'EOF'
-Usage: firefly record <subcommand> [options]
-
-Append one row to the carrier of a handoff fact. The input is validated in
-full first; a rejected call writes nothing.
-
-Subcommands:
-  mandate  (--change <id> | --global) --id <text> --objective <text>
-           --effects <text> --terminal <text>
-  observe  --change <id> --scenario <S-xxx> --check <name>
-           --result <pass|fail|unverified|not-applicable> --observer <role:name>
-           --candidate <tree-sha> --spec <version>
-           [--implemented-by-observer] [--evidence <path>] [--rule <text>] [--note <text>]
-  ready    --change <id> --spec <ver> --tasks <ver> --reviewer <name>
-           --verdict <value> [--note <text>]
-  verdict  --change <id> --package <package identity> --reviewer <name> --role <role>
-           --scenarios <ids> --verdict <value>
-           [--reservation "<kind>:<text>:touches-required=<yes|no>"]...
-  dispatch --change <id> --package <package identity> --role <role> --agent <name>
-           --status <sent|started|returned|failed|obsolete> [--handle <id>] [--reason <text>]
-           [--work <task-or-check-id> --worktree <absolute-path>]
-  budget   --change <id> --round <n> --scenario <S-xxx> --progress <yes|no>
-           [--implementer <name>] --note <text>
-
-Values:
-  verdict                   ACCEPT | REVISE | RECHECK | INSUFFICIENT_EVIDENCE
-  role (verdict, dispatch)  verifier | reviewer | implementer
-  observer                  <role>:<name>, the role being verifier | implementer | reviewer
-  reservation kind          unverified-item | uncovered-input | non-blocking-finding
-  observe --note            never omitted, though not enforced here: the conditions
-                            observed under (environment, inputs, viewport), the expected
-                            outcome the scenario map row named, and the check it named
-
-Rejected with exit 2:
-  - a value outside its list; an observer of the wrong form
-  - a required option missing or empty; an option the subcommand does not take;
-    an option given twice (except --reservation)
-  - observe: pass or fail without --evidence naming an existing path,
-    relative to the repository root or absolute; not-applicable without --rule
-  - a --change without a directory openspec/changes/<id>
-  - not inside a Git repository
-  - a --round that is not a positive integer
-  - a --reservation not of the form <kind>:<text>:touches-required=<yes|no>
-  - a package identity, reviewer, agent, implementer or observer name that
-    cannot go into a file name (a letter or digit, then letters, digits,
-    . _ : @ + -)
-
-Rejected with exit 3:
-  - verdict ACCEPT carrying a reservation with touches-required=yes
-
-An ACCEPT records its reservation list even when the list is empty ("none").
-EOF
-}
+usage() { record_usage; }
 
 # ---- options ---------------------------------------------------------------
 # Plain arrays and `printf -v`: no associative arrays, no `declare -g`.
@@ -196,6 +151,16 @@ use_workspace() {
   refuse "cannot use the progress ledger: ${WORKSPACE//$'\n'/ }"
 }
 
+# set_ledger_if_any — set LEDGER to the progress record when the workspace
+# already exists, to '' when it does not. Touches nothing: a row that must
+# follow an earlier row is checked before anything is written.
+set_ledger_if_any() {
+  local workspace
+  LEDGER=''
+  workspace="$("$SELF_DIR/sdd-workspace" --if-exists 2>/dev/null)" && LEDGER="$workspace/progress.md"
+  return 0
+}
+
 # ---- writing ---------------------------------------------------------------
 
 # cell <text> — make text safe inside one Markdown table cell.
@@ -209,6 +174,10 @@ cell() {
 
 # shellcheck source=record-markdown.sh
 source "$SELF_DIR/record-markdown.sh"
+# shellcheck source=record-ledger.sh
+source "$SELF_DIR/record-ledger.sh"
+# shellcheck source=record-usage.sh
+source "$SELF_DIR/record-usage.sh"
 
 # ---- main ------------------------------------------------------------------
 
@@ -218,7 +187,7 @@ case "$subcommand" in
     usage
     exit 0
     ;;
-  mandate|observe|ready|verdict|dispatch|budget)
+  mandate|observe|ready|verdict|dispatch|budget|gate)
     shift
     ;;
   *)
@@ -236,6 +205,11 @@ while [[ $# -gt 0 ]]; do
     --reservation)
       [[ $# -ge 2 ]] || refuse "invalid option: --reservation needs a value"
       RESERVATIONS+=("$2")
+      shift 2
+      ;;
+    --condition)
+      [[ $# -ge 2 ]] || refuse "invalid option: --condition needs a value"
+      CONDITIONS+=("$2")
       shift 2
       ;;
     --help|-h)
@@ -264,6 +238,9 @@ for entry in ${OPTS[@]+"${OPTS[@]}"}; do
 done
 if [[ ${#RESERVATIONS[@]} -gt 0 ]]; then
   in_set reservation ${scope[@]+"${scope[@]}"} || refuse "invalid option for $subcommand: --reservation"
+fi
+if [[ ${#CONDITIONS[@]} -gt 0 ]]; then
+  in_set condition ${scope[@]+"${scope[@]}"} || refuse "invalid option for $subcommand: --condition"
 fi
 
 # Everything below may refuse, so it runs before anything is written.
@@ -298,13 +275,25 @@ case "$subcommand" in
     [[ "$observer" == *:* && -n "${observer%%:*}" && -n "${observer#*:}" ]] || refuse "invalid observer: $observer"
     file_name "observer name" "${observer#*:}"
     enum "observer role" "${observer%%:*}" verifier implementer reviewer
+    # A scenario is a stable ID the change's specs carry, never free text:
+    # coverage is read back by matching this column against the scenario map.
+    [[ "$scenario" =~ ^S-[0-9]+$ ]] || refuse "invalid scenario: $scenario (expected S-<number>)"
+    grep -rqE "(^|[^A-Za-z0-9-])${scenario}([^A-Za-z0-9-]|$)" "$CHANGE_DIR/specs" 2>/dev/null ||
+      refuse "unknown scenario: $scenario is not in the specs of change $change"
     may evidence evidence
     may rule rule
     may note note
     if [[ "$result" == pass || "$result" == fail ]]; then
       [[ -n "$evidence" ]] || refuse "evidence is required for observe when result is $result"
       [[ "$evidence" == /* ]] || evidence="$repo_root/$evidence"
-      [[ -e "$evidence" ]] || refuse "invalid evidence: $evidence (not found)"
+      [[ -f "$evidence" && -s "$evidence" ]] ||
+        refuse "invalid evidence: $evidence (must be a non-empty regular file)"
+      # Evidence belongs to the change. Elsewhere it is still recorded, and
+      # said so: a path that is a device or a directory supports no result.
+      case "$evidence" in
+        "$CHANGE_DIR"/evidence/*) ;;
+        *) echo "$PROG: warning: evidence is outside $CHANGE_DIR/evidence: $evidence" >&2 ;;
+      esac
     fi
     if [[ "$result" == not-applicable && -z "$rule" ]]; then
       refuse "rule is required for observe when result is not-applicable"
@@ -315,6 +304,7 @@ case "$subcommand" in
       "$(git -C "$repo_root" cat-file -t "$candidate" 2>/dev/null)" == tree ]] ||
       refuse "invalid candidate tree: $candidate"
     [[ "$spec" =~ ^(wt:)?[0-9a-f]{12}$ ]] || refuse "invalid spec version: $spec"
+    need note note
     implemented=no
     if [[ "$(opt_get implemented-by-observer || true)" == yes ]]; then
       implemented=yes
@@ -355,6 +345,11 @@ case "$subcommand" in
       fi
       reservations="${reservations:+$reservations; }$kind: $text (touches-required: $touches)"
     done
+    # A verdict indexes a return, and a return follows a dispatch: the ledger
+    # must hold the `sent` row of the same package, role and reviewer.
+    set_ledger_if_any
+    ledger_has_dispatch "$package" "$role" "$reviewer" sent ||
+      refuse "no sent dispatch for $package / $role / $reviewer: a verdict follows a sent row"
     # The reservation list is part of every acceptance, empty or not.
     [[ "$verdict" != ACCEPT ]] || reservations="${reservations:-none}"
     row="| $(cell "$stamp") | $(cell "$package") | $(cell "$reviewer") | $(cell "$role") | $(cell "$scenarios") | $(cell "$verdict") | $(cell "$reservations") |"
@@ -380,6 +375,14 @@ case "$subcommand" in
         refuse "work and an absolute worktree are required together on a sent dispatch"
       reason="work: $work; worktree: $worktree${reason:+; $reason}"
     fi
+    if [[ "$status" == started || "$status" == returned || "$status" == obsolete ]]; then
+      set_ledger_if_any
+      if ! ledger_has_dispatch "$package" "$role" "$agent" sent; then
+        article=a
+        [[ "$status" != obsolete ]] || article=an
+        refuse "no sent dispatch for $package / $role / $agent: $article $status row follows a sent row"
+      fi
+    fi
     row="| $(cell "$stamp") | $(cell "$package") | $(cell "$role") | $(cell "$agent") | $(cell "$status") | $(cell "$reason") |"
     heading='## Review dispatches'
     ;;
@@ -394,6 +397,55 @@ case "$subcommand" in
     need note note
     row="| $(cell "$stamp") | $(cell "$round") | $(cell "$scenario") | $(cell "$progress") | $(cell "$implementer") | $(cell "$note") |"
     heading='## Repair budget'
+    ;;
+  gate)
+    # One row per run of the finish gate: what it was asked, and what it
+    # decided. The gate itself decides; this only keeps its inputs on record.
+    need change change
+    use_change "$change"
+    for option in decision required dispatches; do need "$option" "$option"; done
+    enum decision "$decision" continue-work reconcile-conditions wait escalate complete
+    enum dispatches "$dispatches" clear waiting blocked
+    may note note
+    required_ids=()
+    IFS=, read -r -a required_ids <<< "$required"
+    [[ ${#required_ids[@]} -gt 0 ]] || refuse "invalid required: $required"
+    for id in ${required_ids[@]+"${required_ids[@]}"}; do
+      [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || refuse "invalid required condition ID: $id"
+    done
+    work_ready=no
+    if [[ -n "$(opt_get work-ready || true)" ]]; then
+      work_ready="$(opt_get work-ready)"
+      enum "work ready" "$work_ready" yes no
+    fi
+    conditions_text=''
+    seen_ids=()
+    for condition in ${CONDITIONS[@]+"${CONDITIONS[@]}"}; do
+      id="${condition%%:*}"
+      rest="${condition#*:}"
+      state="${rest%%:*}"
+      evidence=''
+      [[ "$rest" != *:* ]] || evidence="${rest#*:}"
+      in_set "$id" ${required_ids[@]+"${required_ids[@]}"} || refuse "unknown condition ID: $id"
+      in_set "$id" ${seen_ids[@]+"${seen_ids[@]}"} && refuse "duplicate condition ID: $id"
+      enum "condition status" "$state" ready waiting verified blocked
+      if [[ "$state" == verified || "$state" == waiting ]]; then
+        [[ "$condition" == *:*:* && -n "$evidence" ]] || refuse "evidence is required for a $state condition: $id"
+      fi
+      if [[ "$state" == blocked ]]; then
+        [[ "$condition" == *:*:* && -n "$evidence" ]] ||
+          refuse "a blocked condition names its missing condition and owner: $id"
+      fi
+      seen_ids+=("$id")
+      conditions_text="${conditions_text:+$conditions_text; }$id=$state${evidence:+ (evidence: $evidence)}"
+    done
+    if [[ "$decision" != reconcile-conditions ]]; then
+      for id in ${required_ids[@]+"${required_ids[@]}"}; do
+        in_set "$id" ${seen_ids[@]+"${seen_ids[@]}"} || refuse "missing condition: $id"
+      done
+    fi
+    row="| $(cell "$stamp") | $(cell "$decision") | $(cell "$required") | $(cell "$conditions_text") | $work_ready | $(cell "$dispatches") | $(cell "$note") |"
+    heading='## Finish gates'
     ;;
 esac
 
@@ -410,7 +462,16 @@ case "$heading" in
   '## Review verdicts') header='| Time | Package | Reviewer | Role | Scenarios | Verdict | Reservations |' ;;
   '## Review dispatches') header='| Time | Package | Role | Agent | Status | Reason |' ;;
   '## Repair budget') header='| Time | Round | Scenario | Progress | Implementer | Note |' ;;
+  '## Finish gates') header='| Time | Decision | Required | Conditions | Work ready | Dispatches | Note |' ;;
 esac
 
 append_row "$target" "$heading" "$header" "$row"
+
+# The ledger is ignored by Git on purpose, so every write to it is kept in
+# the object store as well: a lost or overwritten ledger can be read back
+# (ledger-keep.sh --list). A keep that fails does not undo the row.
+if [[ "$target" == "${LEDGER:-}" && -n "${LEDGER:-}" ]]; then
+  "$SELF_DIR/ledger-keep.sh" "$LEDGER" "firefly record $subcommand" > /dev/null ||
+    echo "$PROG: warning: the row is written, but the ledger could not be kept in Git" >&2
+fi
 printf 'recorded %s in %s\n' "$subcommand" "${target#"$repo_root"/}"

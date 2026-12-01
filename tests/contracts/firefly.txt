@@ -163,3 +163,6 @@
 -: firefly-doctor
 -: requesting-code-review
 -: auto-triggers firefly
+# Independence of the reviewer: a fresh context, never the author of the
+# candidate (mutation check: removing this sentence must fail the lint).
++mandate: must use a fresh context and must not have produced the candidate

@@ -27,6 +27,8 @@ Set `dispatches.status` to `clear` once all dispatches are reconciled, `waiting`
 
 On invalid input, repair the input from the authoritative records and rerun. The helper validates the supplied inventory and status fields. The controller is responsible for extracting the full scope, validating evidence and invoking the gate.
 
+**Keep the gate on record.** When the decision is `complete` or `escalate`, record what the gate was asked and what it decided, before the reply: `"<skill-root>/scripts/firefly.sh" record gate --change <id> --decision <decision> --required <id,id,...> --dispatches <clear|waiting|blocked> --condition "<id>:<status>:<evidence>"... [--work-ready yes] --note <what was reconciled>`. Give one `--condition` per condition of the input; a `blocked` condition names its missing condition and owner where another names its evidence. The row is the audit trail of the completion or the escalation: a later reader sees which conditions carried which evidence. A mandate without a change keeps its gate in the request context, as it keeps its mandate.
+
 **Open readings.** Where the request leaves the outcome of a condition open — finished when the files exist or when they open, settled by a sample or by the whole — take the strictest of the readings its words allow, and add no requirement its words do not carry. Three limits hold:
 
 - The strictest reading grants no write: where the readings differ in what may be written, the contract's rule to clarify first stands.
@@ -70,7 +72,7 @@ Use the stateless decision script `node "<skill-root>/scripts/continuation.mjs"`
 
 ## Recover when the ledger is lost
 
-Try to recover the original ledger from the original worktree or a surviving copy. Reconstruct the state that Git, the task package, candidate snapshots, observations, saved briefs and results can prove. Query active workers before replaying anything. Historical returns remain evidence. Refresh missing observations or ask for an independent recovery review of a fixed package when still authorized. Record fresh results normally and keep recovered facts distinct from new observations. Do not invent verdicts, lost counters, permissions or previously completed writes.
+Try to recover the original ledger from the original worktree or a surviving copy. Every row the recorder wrote to the progress record was also kept in that repository's object store: from that worktree run `bash "<skill-root>/scripts/ledger-keep.sh" --list` to name the kept copies, newest first, and `ledger-keep.sh --restore <n>` to write one back before anything else is read. A restored copy holds the recorder's own rows as they were written; restoring is not hand-writing. Reconstruct the state that Git, the task package, candidate snapshots, observations, saved briefs and results can prove. Query active workers before replaying anything. Historical returns remain evidence. Refresh missing observations or ask for an independent recovery review of a fixed package when still authorized. Record fresh results normally and keep recovered facts distinct from new observations. Do not invent verdicts, lost counters, permissions or previously completed writes.
 
 Mark unrecoverable counters as unknown. Continue independent work and evidence recovery. If a new write or repeat attempt depends on a lost count and the mandate does not otherwise authorize it, route that action to its owner as a blocker while continuing the rest.
 

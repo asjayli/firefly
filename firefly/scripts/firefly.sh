@@ -22,8 +22,9 @@ usage() {
   status [变更ID] [--json]        查看变更的制品进度
   show [变更ID] [--json]          查看变更内容
   validate <变更ID|all> [--root 目录]  严格校验指定变更或整个项目
+  coverage <变更ID> [--json]        只读对账 scenario map 与观察记录
   tasks <变更ID|all> [--root 目录]     列出指定范围的未完成任务
-  doctor [--upstreams]            检查安装或显示上游版本
+  doctor [--upstreams]            检查安装与副本一致性，核对上游版本
 
 其他入口
   snapshot worktree              固定候选快照并保留 Git 引用
@@ -41,7 +42,9 @@ if [[ $# == 2 && ( "$2" == --help || "$2" == -h ) ]]; then
       printf '%s\n' '用法：firefly doctor [--upstreams | --skill-dir 目录 | --skills-dir 目录]' \
         '  --upstreams   展示上游依赖版本。' \
         '  --skill-dir   检查目标技能目录。' \
-        '  --skills-dir  检查该父目录下的 firefly。省略目标时检查当前安装。'
+        '  --skills-dir  检查该父目录下的 firefly。省略目标时检查当前安装。' \
+        '  指定目标时另比较它与当前运行时是否一致，不同则报 DRIFT。' \
+        '  最后核对本机 OpenSpec 版本与上游基线。'
       exit 0
       ;;
     config)
@@ -52,7 +55,8 @@ if [[ $# == 2 && ( "$2" == --help || "$2" == -h ) ]]; then
       printf '%s\n' '用法：firefly repair [--skill-dir 目录 | --skills-dir 目录]' \
         '  --skill-dir   修复目标技能目录。' \
         '  --skills-dir  修复该父目录下的 firefly。省略目标时修复当前安装。' \
-        '  使用目标的安装基线，并保留替换前的备份。'
+        '  使用目标的安装基线，并保留替换前的备份。' \
+        '  首次调用生成的运行时落后于技能包时，改用 manage.sh bootstrap --sync 更新。'
       exit 0
       ;;
   esac
@@ -81,6 +85,10 @@ case "$command_name" in
     shift
     exec "$SCRIPT_DIR/list-change-tasks.sh" "$@"
     ;;
+  coverage)
+    shift
+    exec node "$SCRIPT_DIR/coverage.mjs" "$@"
+    ;;
   diagram)
     shift
     exec "$SCRIPT_DIR/firefly-diagram.sh" "$@"
@@ -91,14 +99,20 @@ case "$command_name" in
     ;;
   doctor)
     shift
+    PACKAGE_DIR="$(cd -L "$SCRIPT_DIR/.." && pwd -L)"
     if [[ $# == 1 && "$1" == --upstreams ]]; then
-      PACKAGE_DIR="$(cd -L "$SCRIPT_DIR/.." && pwd -L)"
       exec cat "$PACKAGE_DIR/references/upstreams.json"
     fi
-    bash "$SCRIPT_DIR/manage.sh" doctor "$@"
+    # Every check reports, and the command fails if any of them did.
+    status=0
+    bash "$SCRIPT_DIR/manage.sh" doctor "$@" || status=1
+    # The OpenSpec on PATH is the one validation will run; it is compared
+    # with the baseline in upstreams.json after the package itself.
+    node "$SCRIPT_DIR/upstream-check.mjs" "$PACKAGE_DIR" || status=1
     if [[ -e .firefly || -L .firefly ]]; then
-      node "$SCRIPT_DIR/project-config.mjs" "$SCRIPT_DIR/.." >/dev/null
+      node "$SCRIPT_DIR/project-config.mjs" "$PACKAGE_DIR" >/dev/null || status=1
     fi
+    exit "$status"
     ;;
   repair)
     shift

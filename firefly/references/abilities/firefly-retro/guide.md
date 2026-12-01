@@ -59,9 +59,10 @@ A retro starts from a failure that already happened, or from repeated rework —
 
 ### 2. Record the facts before the inferences
 
-1. From the change's records, write the event's contemporary facts first: the input, the decision, the tool result and the actual consequence. The later inferences follow in a part of their own, each marked as inference, so a reader can tell which is which. The form is in `references/retro-record.md`.
-2. Extract only the material related to this change, redacted: credentials, report contents and raw sensitive output never enter the record. An entire transcript is not a learning asset.
-3. Written by this skill, to `openspec/changes/<id>/retro.md`, as the facts are established — before any proposal is chosen.
+1. Count the ledger before reading it. From the project, run `node "<skill-root>/scripts/ledger-summary.mjs"` (`--json` for numbers a script reads): the mandates, the dispatches with their retries and the ones still open, the verdicts by package and the packages revised without any acceptance, the repair rounds and how many made no progress, and the finish gates. The ledger is one per working tree, so the counts cover every mandate the tree carried; they are written into the retro record with that said, as a contemporary fact. A ledger that was lost is itself a fact of the event.
+2. From the change's records, write the event's contemporary facts next: the input, the decision, the tool result and the actual consequence. The later inferences follow in a part of their own, each marked as inference, so a reader can tell which is which. The form is in `references/retro-record.md`.
+3. Extract only the material related to this change, redacted: credentials, report contents and raw sensitive output never enter the record. An entire transcript is not a learning asset.
+4. Written by this skill, to `openspec/changes/<id>/retro.md`, as the facts are established — before any proposal is chosen.
 
 ### 3. Locate the cause at one layer
 
@@ -122,6 +123,7 @@ A retro starts from a failure that already happened, or from repeated rework —
 
 | What | Carrier | Written |
 |---|---|---|
+| The counts of the progress ledger: mandates, dispatches, retries, open dispatches, verdicts by package, repair rounds, finish gates | The change's `retro.md`, with the facts | By this skill, from `ledger-summary.mjs`, before the records are read; read-only for the ledger |
 | The retro record: contemporary facts separated from later inferences, scoped and redacted; the layer decision with the counterfactual; the shadow records with their case sets | `openspec/changes/<id>/retro.md` | By this skill, as the facts are established and as each shadow run completes; the record moves with the archive (contract, Carriers) |
 | Approved rule candidates: the candidate id, the five fields, the shadow and held-out results, the version, and after the separate activation approval the rollback basis | `.superpowers/sdd/progress.md`, section `## Retro rules` | By this skill, appended by hand, never rewritten; the rows of the candidates it produced only |
 | Improvement proposals for product code, environment or fixtures | The return to the requester, for separate commissioning | With the retro record |

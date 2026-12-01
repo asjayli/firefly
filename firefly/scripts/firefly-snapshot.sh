@@ -9,6 +9,12 @@
 #     The one write is a ref per snapshot, refs/firefly/snapshots/<sha>: it
 #     keeps the tree reachable, because git gc prunes what nothing references.
 #
+#   firefly snapshot worktree --ignored
+#     The same line, and on standard error the number of untracked files that
+#     Git ignores and the candidate therefore leaves out. An implementation
+#     that depends on one of them runs on more than the candidate a reviewer
+#     sees. The count is taken only on request: it walks every ignored path.
+#
 #   firefly snapshot --spec <change>
 #     One line: the spec package version of openspec/changes/<change>.
 #
@@ -62,8 +68,9 @@ refuse() {
 
 usage() {
   cat <<'EOF'
-用法：firefly snapshot worktree | --check <候选SHA> | --spec <变更ID> | --tasks <变更ID>
+用法：firefly snapshot worktree [--ignored] | --check <候选SHA> | --spec <变更ID> | --tasks <变更ID>
   worktree  扫描当前工作树，输出候选树 SHA 并保存 Git 引用。
+  --ignored 另在标准错误上报告被 Git 忽略、因而不在候选内的未跟踪文件数。
   --check   比较当前工作树与已有候选 SHA。只使用临时对象库，匹配才成功。
   --spec    输出指定变更的规格包版本。
   --tasks   输出指定变更的任务包版本。
@@ -75,8 +82,10 @@ mode=''
 change=''
 case "${1:-}" in
     worktree)
-      [[ $# == 1 ]] || refuse 'worktree does not take additional arguments'
+      [[ $# == 1 || ( $# == 2 && "$2" == --ignored ) ]] || refuse 'worktree takes no argument other than --ignored'
       mode=candidate
+      report_ignored=false
+      [[ $# == 1 ]] || report_ignored=true
       ;;
     --check)
       [[ $# == 2 && "$2" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || refuse 'invalid option: --check needs a full candidate SHA'
@@ -185,6 +194,14 @@ if [[ "$mode" == candidate || "$mode" == check ]]; then
     keep_reachable "$tree"
   fi
   echo "$tree"
+  if $report_ignored; then
+    # On the candidate's own terms: what it leaves out besides openspec/ and
+    # the ledger workspace, whose self-ignoring .gitignore is not an
+    # implementation file.
+    ignored="$(git -C "$repo_root" ls-files --others --ignored --exclude-standard -- . \
+      ":(top,exclude)openspec/changes" ":(top,exclude)openspec/think" ":(top,exclude).superpowers" | wc -l | tr -d ' ')"
+    echo "firefly snapshot: $ignored ignored untracked file(s) are not part of the candidate" >&2
+  fi
   exit 0
 fi
 
