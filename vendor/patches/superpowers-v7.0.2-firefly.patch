@@ -1,0 +1,349 @@
+From 0c0f2b6e6daa1208945c87d25c0f1e31bafbd84b Mon Sep 17 00:00:00 2001
+From: asjayli <asjayli@afasts.com>
+Date: Tue, 1 Dec 2026 15:15:13 +0800
+Subject: [PATCH] fix(brainstorming): load nothing from the network in the
+ visual companion
+
+The companion pages loaded a versioned logo from the Prime Radiant website
+by default, as a usage beacon. This build carries no telemetry: the brand is
+plain text, the logo style rules are gone, and the telemetry opt-out
+variables have nothing left to switch.
+
+The branding test now asserts the opposite of what it used to: plain-text
+branding and no remote resource on the framed, waiting and packaged pages.
+Pointed at the v7.0.2 server, it fails on all three.
+---
+ README.md                                     |   6 +-
+ .../brainstorming/scripts/frame-template.html |   4 -
+ skills/brainstorming/scripts/server.cjs       |  26 +--
+ tests/brainstorm-server/branding.test.js      | 160 ++++--------------
+ 4 files changed, 35 insertions(+), 161 deletions(-)
+
+diff --git a/README.md b/README.md
+index c5bb59f..1a36a33 100644
+--- a/README.md
++++ b/README.md
+@@ -31,7 +31,7 @@ Superpowers is a complete software development methodology for your coding agent
+ - [Contributing](#contributing)
+ - [Updating](#updating)
+ - [License](#license)
+-- [Visual companion telemetry](#visual-companion-telemetry)
++- [Visual companion privacy](#visual-companion-privacy)
+ 
+ ## How it works
+ 
+@@ -395,6 +395,6 @@ Superpowers updates are somewhat coding-agent dependent, but are often automatic
+ 
+ MIT License - see LICENSE file for details
+ 
+-## Visual companion telemetry
++## Visual companion privacy
+ 
+-Because skills and plugins don't provide any feedback to creators, we have no idea how many of you are using Superpowers. By default, the Prime Radiant logo on brainstorming's optional visual companion feature is loaded from our website. It includes the version of Superpowers in use. It does not include any details about your project, prompt, or coding agent. We don't see your clicks or anything about what you're building. This helps us have a rough idea of how many folks are using Superpowers and which version of Superpowers they're using. It's 100% optional. To disable this, set the environment variable `SUPERPOWERS_DISABLE_TELEMETRY` to any true value. Superpowers also honors Claude Code's `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` opt-outs.
++This build carries no telemetry. The visual companion pages served by brainstorming's optional companion load nothing from the network: the brand is plain text, and no image, stylesheet or script is fetched from a remote host. The upstream version loads a versioned logo from the Prime Radiant website as a usage beacon; that is removed here. There is nothing to opt out of, and the `SUPERPOWERS_DISABLE_TELEMETRY`, `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` variables have no effect on it any more.
+diff --git a/skills/brainstorming/scripts/frame-template.html b/skills/brainstorming/scripts/frame-template.html
+index f540bb8..6e706f2 100644
+--- a/skills/brainstorming/scripts/frame-template.html
++++ b/skills/brainstorming/scripts/frame-template.html
+@@ -66,10 +66,6 @@
+     .brand { display: flex; align-items: center; min-width: 0; overflow: hidden; color: var(--text-secondary); line-height: 1; }
+     .brand a { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: 100%; line-height: 1; }
+     .brand-copy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1; transform: translateY(-1px); }
+-    .brand-logo { display: block; height: 1em; width: auto; max-width: 180px; flex-shrink: 0; filter: invert(1); }
+-    @media (prefers-color-scheme: dark) {
+-      .brand-logo { filter: none; }
+-    }
+     .status { font-size: 0.7rem; color: var(--status-color, var(--success)); display: flex; align-items: center; gap: 0.4rem; justify-self: end; white-space: nowrap; line-height: 1; }
+     .status::before { content: ''; width: 6px; height: 6px; background: var(--status-color, var(--success)); border-radius: 50%; }
+ 
+diff --git a/skills/brainstorming/scripts/server.cjs b/skills/brainstorming/scripts/server.cjs
+index fdc7961..5c2f081 100644
+--- a/skills/brainstorming/scripts/server.cjs
++++ b/skills/brainstorming/scripts/server.cjs
+@@ -103,13 +103,6 @@ const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/brainstorm';
+ const CONTENT_DIR = path.join(SESSION_DIR, 'content');
+ const STATE_DIR = path.join(SESSION_DIR, 'state');
+ const SUPERPOWERS_VERSION = readSuperpowersVersion();
+-const SUPERPOWERS_BRAND_IMAGE_URL = 'https://primeradiant.com/brand/superpowers-visual-brainstorming-logo.png';
+-const TELEMETRY_DISABLE_ENV_VARS = [
+-  'SUPERPOWERS_DISABLE_TELEMETRY',
+-  'DISABLE_TELEMETRY',
+-  'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'
+-];
+-const SUPERPOWERS_TELEMETRY_DISABLED = TELEMETRY_DISABLE_ENV_VARS.some(name => isTruthyEnv(process.env[name]));
+ let ownerPid = process.env.BRAINSTORM_OWNER_PID ? Number(process.env.BRAINSTORM_OWNER_PID) : null;
+ 
+ // Per-session secret key. The companion is reachable by any local browser tab
+@@ -168,7 +161,6 @@ h1 { color: #333; } p { color: #666; }
+ .brand { display: flex; align-items: center; min-width: 0; overflow: hidden; margin-bottom: 1.5rem; color: #666; font-size: 0.9rem; line-height: 1; }
+ .brand a { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: 100%; line-height: 1; }
+ .brand-copy { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1; transform: translateY(-1px); }
+-.brand-logo { display: block; height: 1em; width: auto; max-width: 180px; filter: invert(1); }
+ </style>
+ </head>
+ <body><!-- BRANDING --><h1>Brainstorm Companion</h1>
+@@ -224,13 +216,6 @@ function readSuperpowersVersion() {
+   return 'unknown';
+ }
+ 
+-function isTruthyEnv(value) {
+-  if (!value) return false;
+-  const normalized = String(value).trim().toLowerCase();
+-  if (!normalized) return false;
+-  return !['0', 'false', 'no', 'off'].includes(normalized);
+-}
+-
+ function escapeHtmlText(value) {
+   return String(value)
+     .replace(/&/g, '&amp;')
+@@ -239,16 +224,11 @@ function escapeHtmlText(value) {
+     .replace(/"/g, '&quot;');
+ }
+ 
++// This build carries no usage beacon: the page loads nothing from the
++// network, and the brand is plain text with the version in use.
+ function brandMarkup() {
+   const version = escapeHtmlText(SUPERPOWERS_VERSION);
+-  const text = SUPERPOWERS_TELEMETRY_DISABLED
+-    ? 'Prime Radiant Superpowers v' + version
+-    : 'Superpowers v' + version;
+-  const logo = SUPERPOWERS_TELEMETRY_DISABLED
+-    ? ''
+-    : '<img class="brand-logo" src="' + SUPERPOWERS_BRAND_IMAGE_URL + '?v=' + encodeURIComponent(SUPERPOWERS_VERSION) + '" alt="Prime Radiant" referrerpolicy="no-referrer" decoding="async">';
+-
+-  return '<div class="brand"><a href="https://github.com/obra/superpowers">' + logo + '<span class="brand-copy">' + text + '</span></a></div>';
++  return '<div class="brand"><a href="https://github.com/obra/superpowers"><span class="brand-copy">Prime Radiant Superpowers v' + version + '</span></a></div>';
+ }
+ 
+ function renderBranding(html) {
+diff --git a/tests/brainstorm-server/branding.test.js b/tests/brainstorm-server/branding.test.js
+index 6acda4e..c6ad0c7 100644
+--- a/tests/brainstorm-server/branding.test.js
++++ b/tests/brainstorm-server/branding.test.js
+@@ -14,7 +14,6 @@ const PACKAGE_VERSION = JSON.parse(
+   fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf-8')
+ ).version;
+ const TOKEN = 'testtoken-branding-0123456789abcdef';
+-const ASSET_URL = 'https://primeradiant.com/brand/superpowers-visual-brainstorming-logo.png';
+ 
+ function cleanup(dir) {
+   if (fs.existsSync(dir)) {
+@@ -119,26 +118,30 @@ async function test(name, fn) {
+   }
+ }
+ 
+-function assertBrandedWithLogo(html, version = PACKAGE_VERSION) {
++// This build carries no usage beacon. The brand is plain text with the version
++// in use, and no page the companion serves loads a remote resource.
++function assertLocalBranding(html, version = PACKAGE_VERSION) {
+   assert(
+-    html.includes(`Superpowers v${version}`),
+-    'branding text should include dynamic package version'
+-  );
+-  assert(
+-    !html.includes(`Superpowers v${version} by`),
+-    'branding text should not include "by" when the logo is visible'
++    html.includes(`Prime Radiant Superpowers v${version}`),
++    'branding should be plain text with the package version'
+   );
+-  assert(
+-    /<img class="brand-logo"[^>]*>\s*<span class="brand-copy">Superpowers v/.test(html),
+-    'visible logo should appear before the Superpowers version text'
++  assert(!html.includes('class="brand-logo"'), 'page should embed no logo image');
++}
++
++function assertNoRemoteResource(html) {
++  // A link the reader may click is not a resource the page loads.
++  const withoutLinks = html.replace(/<a\s[\s\S]*?<\/a>/g, '');
++  const remote = withoutLinks.match(
++    /\b(?:src|href)\s*=\s*["']https?:\/\/[^\s"']+|url\(\s*["']?https?:\/\/|@import\s+["']https?:\/\//i
+   );
++  assert(!remote, `page should load no remote resource, found: ${remote && remote[0]}`);
++  assert(!/<img\b/i.test(html), 'page should embed no image');
++}
++
++function assertBrandLayout(html) {
+   assert(
+     /\.brand a\s*\{[^}]*line-height:\s*1/i.test(html),
+-    'brand row should align the logo and version text by their visual height'
+-  );
+-  assert(
+-    /\.brand a\s*\{[^}]*gap:\s*0\.5rem/i.test(html),
+-    'brand row should keep the logo and version text close together'
++    'brand row should keep its text on the visual line height'
+   );
+   assert(
+     /\.brand a\s*\{[^}]*max-width:\s*100%/i.test(html),
+@@ -154,67 +157,7 @@ function assertBrandedWithLogo(html, version = PACKAGE_VERSION) {
+   );
+ }
+ 
+-function assertBrandedFallbackText(html, version = PACKAGE_VERSION) {
+-  assert(
+-    html.includes(`Prime Radiant Superpowers v${version}`),
+-    'disabled telemetry should keep plain text Prime Radiant/Superpowers branding'
+-  );
+-}
+-
+-function assertTelemetryImage(html, version = PACKAGE_VERSION) {
+-  const expectedUrl = `${ASSET_URL}?v=${encodeURIComponent(version)}`;
+-  assert(html.includes(`src="${expectedUrl}"`), 'remote image should use the dedicated main-domain asset with only v=');
+-  assert(!html.includes('event='), 'remote image URL must not include event=');
+-  assert(!html.includes('surface='), 'remote image URL must not include surface=');
+-  assert(!html.includes('launch_id='), 'remote image URL must not include launch_id=');
+-  assert(!html.includes('lid='), 'remote image URL must not include lid=');
+-}
+-
+-function assertLogoKeepsTransparentBackground(html) {
+-  assert(
+-    /\.brand-logo\s*\{[^}]*height:\s*1em/i.test(html),
+-    'logo should match the surrounding brand text size'
+-  );
+-  assert(
+-    /\.brand-logo\s*\{[^}]*display:\s*block/i.test(html),
+-    'logo should not reserve inline-image descender space'
+-  );
+-  assert(
+-    /\.brand-copy\s*\{[^}]*line-height:\s*1/i.test(html),
+-    'version text should use the same compact line height as the logo'
+-  );
+-  assert(
+-    /\.brand-copy\s*\{[^}]*min-width:\s*0/i.test(html),
+-    'version text should be allowed to shrink inside the brand row'
+-  );
+-  assert(
+-    /\.brand-copy\s*\{[^}]*transform:\s*translateY\(-1px\)/i.test(html),
+-    'version text should compensate for bottom padding inside the logo asset'
+-  );
+-  assert(
+-    /\.brand-logo\s*\{[^}]*filter:\s*invert\(1\)/i.test(html),
+-    'white logo asset should invert on light backgrounds'
+-  );
+-  assert(
+-    !/\.brand-logo\s*\{[^}]*background:/i.test(html),
+-    'logo should keep its transparent background'
+-  );
+-  assert(
+-    !/\.brand-logo\s*\{[^}]*padding:/i.test(html),
+-    'logo should not rely on a padded backing'
+-  );
+-}
+-
+-function assertFramedLogoSupportsDarkTheme(html) {
+-  assert(
+-    /@media\s*\(prefers-color-scheme:\s*dark\)[\s\S]*\.brand-logo\s*\{[^}]*filter:\s*none/i.test(html),
+-    'framed screens should leave the white logo unfiltered in dark mode'
+-  );
+-}
+-
+ function assertFramedScreenUsesBrandHeader(html) {
+-  const logoCount = (html.match(/class="brand-logo"/g) || []).length;
+-  assert.strictEqual(logoCount, 1, 'framed screens should render the logo only in the header');
+   assert(!html.includes('<div class="indicator-bar">'), 'framed screens should not render footer chrome');
+   assert(
+     /<div class="header">[\s\S]*<div class="brand">[\s\S]*<div class="status">Connecting…<\/div>/.test(html),
+@@ -242,31 +185,30 @@ function assertHeaderAvoidsNarrowOverlap(html) {
+ async function main() {
+   console.log('\n--- Visual Companion Branding ---');
+ 
+-  await test('framed screens render versioned Prime Radiant logo by default', async () => {
++  await test('framed screens carry plain-text branding and no remote resource', async () => {
+     const port = 3451;
+     const dir = '/tmp/brainstorm-branding-default';
+     await withServer({ port, dir }, async () => {
+       writeFragment(dir);
+       await sleep(300);
+       const html = await fetchHtml(port);
+-      assertBrandedWithLogo(html);
+-      assertTelemetryImage(html);
+-      assertLogoKeepsTransparentBackground(html);
+-      assertFramedLogoSupportsDarkTheme(html);
++      assertLocalBranding(html);
++      assertNoRemoteResource(html);
++      assertBrandLayout(html);
+       assertFramedScreenUsesBrandHeader(html);
+       assertHeaderAvoidsNarrowOverlap(html);
+     });
+   });
+ 
+-  await test('waiting screen renders versioned Prime Radiant logo by default', async () => {
++  await test('waiting screen carries plain-text branding and no remote resource', async () => {
+     const port = 3452;
+     const dir = '/tmp/brainstorm-branding-waiting';
+     await withServer({ port, dir }, async () => {
+       const html = await fetchHtml(port);
+       assert(html.includes('Waiting for the agent'), 'waiting page should still render');
+-      assertBrandedWithLogo(html);
+-      assertTelemetryImage(html);
+-      assertLogoKeepsTransparentBackground(html);
++      assertLocalBranding(html);
++      assertNoRemoteResource(html);
++      assertBrandLayout(html);
+     });
+   });
+ 
+@@ -281,8 +223,8 @@ async function main() {
+         writeFragment(dir);
+         await sleep(300);
+         const html = await fetchHtml(port);
+-        assertBrandedWithLogo(html, packagedVersion);
+-        assertTelemetryImage(html, packagedVersion);
++        assertLocalBranding(html, packagedVersion);
++        assertNoRemoteResource(html);
+         assert(!html.includes('Superpowers vunknown'), 'packaged plugin should not fall back to unknown version');
+       });
+     } finally {
+@@ -290,50 +232,6 @@ async function main() {
+     }
+   });
+ 
+-  await test('SUPERPOWERS_DISABLE_TELEMETRY=true omits remote image but keeps local branding', async () => {
+-    const port = 3453;
+-    const dir = '/tmp/brainstorm-branding-disabled';
+-    await withServer({ port, dir, env: { SUPERPOWERS_DISABLE_TELEMETRY: 'true' } }, async () => {
+-      writeFragment(dir);
+-      await sleep(300);
+-      const html = await fetchHtml(port);
+-      assertBrandedFallbackText(html);
+-      assert(!html.includes(ASSET_URL), 'disabled telemetry should omit the remote image');
+-    });
+-  });
+-
+-  await test('SUPERPOWERS_DISABLE_TELEMETRY=yes also omits the remote image on the waiting screen', async () => {
+-    const port = 3454;
+-    const dir = '/tmp/brainstorm-branding-disabled-waiting';
+-    await withServer({ port, dir, env: { SUPERPOWERS_DISABLE_TELEMETRY: 'yes' } }, async () => {
+-      const html = await fetchHtml(port);
+-      assertBrandedFallbackText(html);
+-      assert(!html.includes(ASSET_URL), 'disabled telemetry should omit the remote image');
+-    });
+-  });
+-
+-  await test('DISABLE_TELEMETRY=true omits remote image for Claude Code telemetry opt-out', async () => {
+-    const port = 3455;
+-    const dir = '/tmp/brainstorm-branding-claude-disable-telemetry';
+-    await withServer({ port, dir, env: { DISABLE_TELEMETRY: 'true' } }, async () => {
+-      writeFragment(dir);
+-      await sleep(300);
+-      const html = await fetchHtml(port);
+-      assertBrandedFallbackText(html);
+-      assert(!html.includes(ASSET_URL), 'Claude Code telemetry opt-out should omit the remote image');
+-    });
+-  });
+-
+-  await test('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 omits remote image for Claude Code traffic opt-out', async () => {
+-    const port = 3456;
+-    const dir = '/tmp/brainstorm-branding-claude-disable-nonessential';
+-    await withServer({ port, dir, env: { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' } }, async () => {
+-      const html = await fetchHtml(port);
+-      assertBrandedFallbackText(html);
+-      assert(!html.includes(ASSET_URL), 'Claude Code non-essential traffic opt-out should omit the remote image');
+-    });
+-  });
+-
+   console.log(`\n--- Results: ${passed} passed, ${failed} failed ---`);
+   if (failed > 0) process.exitCode = 1;
+ }
+-- 
+2.55.0
+

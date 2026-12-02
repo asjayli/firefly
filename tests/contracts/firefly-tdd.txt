@@ -34,7 +34,7 @@
 +output: --observer implementer:<name>
 +output: --implemented-by-observer
 +output: `--note` is never omitted
-+output: Before the check, capture the inputs with `firefly snapshot` and `firefly snapshot --spec <id>`
++output: Before the check, capture the inputs with `firefly snapshot worktree` and `firefly snapshot --spec <id>`
 +output: a rerun gets a new location and never overwrites an earlier one
 
 # Verdicts and states: the watched failing run, the weak assertion, the
@@ -70,3 +70,6 @@
 -: the assertion is relaxed until it passes
 -: a skipped check is recorded `pass`
 -: counts without the failing run
+# The red run comes first: on the unchanged baseline, before any file of the
+# group's implementation changes (mutation check: removing it must fail).
++mandate: Run the test on the unchanged baseline, before any file of the task group's implementation is modified

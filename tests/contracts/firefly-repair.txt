@@ -6,7 +6,9 @@
 +output: What was repaired, what was backed up
 +verdict-or-state: Repair `MISS` and `DRIFT` states from firefly-owned copies
 +handoff: The reply returns to the requester
-+stop: upstream OpenSpec version differs from the override snapshot version
++stop: The target receipt or baseline is missing or invalid
+# Repair restores from the target's own baseline and from nowhere else.
++mandate: Restoring an asset from any source other than the target's own receipt and baseline
 -: APPROVE
 -: deletes a drifted asset
 -: repairs without a backup

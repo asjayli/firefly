@@ -12,7 +12,11 @@ metadata:
 
 Firefly is the entry point for all of its capabilities. The user decides what is delivered and what may change. The controller chooses the entry and the next step from the mandate. Read the [handoff contract](references/handoff-contract.md) before dispatching work. Each worker dispatch begins by pointing to the [worker instructions](references/worker.md). Load [project configuration](references/project-configuration.md) before using project extensions or choosing a model.
 
-Use the absolute directory containing this `SKILL.md` as `<skill-root>` in shell commands. Resolve paths inside a guide against the guide's directory unless it specifies `<skill-root>` or a project path. Give dispatched agents the absolute guide path and mandate. A named capability `firefly <name>` in the skill registry loads `references/abilities/firefly-<name>/guide.md` directly. `next` is defined here. For `init` and `repair`, read the matching guide under the same path.
+Use the absolute directory containing this `SKILL.md` as `<skill-root>` in shell commands. Resolve guide paths against the guide directory unless a path is expressed relative to `<skill-root>` or the project. Give dispatched agents the absolute guide path and mandate. Route a literal runtime command or `--help` to `"<skill-root>/scripts/firefly.sh"`. Load `references/abilities/firefly-<name>/guide.md` for a named workflow capability. `next` is defined here. For workflow initialization and repair read the matching guide. A task query uses the runtime and task planning uses the tasks guide.
+
+## First use
+
+Help, runtime queries, `next`, and read-only assessments use the bundled runtime and skip bootstrap and mandate writes. For the first explicitly requested workflow that permits writes, run `bash "<skill-root>/scripts/manage.sh" bootstrap` once unless the user forbids user-directory writes. It checks or installs the user-level command and repair baseline and prints its absolute path. Continue the requested capability in the same turn using the bundled runtime. If bootstrap fails, report the exact issue and continue with the bundle where possible. A bootstrap that reports `STALE` found a managed runtime older than this package: `bash "<skill-root>/scripts/manage.sh" bootstrap --sync` updates it and keeps its earlier copy as a backup. Diagnose or repair a specific installation by targeting that installation.
 
 ## When to use
 
@@ -29,7 +33,7 @@ Use the absolute directory containing this `SKILL.md` as `<skill-root>` in shell
 
 ## Mandate
 
-At entry, record the mandate with `firefly record mandate` — the four fields id, objective, permitted effects and terminal condition (the runtime path is under Commands; the options are in the contract's Recording section). The user decides what is delivered and what may change; the controller chooses the entry and the next step from the mandate. A worker may recommend a next step; a worker cannot widen the mandate or approve its own candidate.
+At the entry to a workflow with write authority, record the mandate with `firefly record mandate` — the four fields id, objective, permitted effects and terminal condition (the runtime path is under Commands; the options are in the contract's Recording section). For a read-only workflow keep the mandate in the request context. The user decides what is delivered and what may change; the controller chooses the entry and the next step from the mandate. A worker may recommend a next step; a worker cannot widen the mandate or approve its own candidate.
 
 **Finish gate.** At entry, on an authorized change of scope, and on resumption, follow [Check whether the mandate can end](references/continuation.md#check-whether-the-mandate-can-end). Before a completion or escalation reply, run the gate and carry out its decision. An explicit user interruption takes effect immediately.
 
@@ -46,13 +50,15 @@ At entry, record the mandate with `firefly record mandate` — the four fields i
 
 **Child agents.** Use the host's delegation and waiting tools. Track every in-scope child through its result. Handle recoverable failures, continue the workflow after each return, and keep waiting while in-scope children remain active. Follow the [continuation rules](references/continuation.md) for timeouts, resumption and retiring a dispatch. Stop only at the terminal condition, an explicit interruption, or a valid escalation. The independent reviewer must use a fresh context and must not have produced the candidate.
 
-**Status reports.** Any progress report states the running agents, the current phase and the next gate. A status report is not completion: never use completion language or a final delivery format while an implementation task remains unchecked or in progress.
+**Status questions.** Asked whether work is all done — in whole or in part, in a yes-or-no or an all-words form — answer as its reverse: what is not finished and where it is stuck. Run the [status check](references/continuation.md#answer-a-status-question) before answering: reconcile every required condition against the records, check again every condition a check can establish, and give the count, then every unfinished item, before any finished one. A status question grants no write and is not an interruption: after the answer, continue as the finish gate decides.
+
+**Status reports.** Any progress report states the running agents, the current phase and the next gate. A progress report written after an environmental blocker is established opens with that blocker and the options that unlock it ([continuation rules](references/continuation.md#continue-around-a-blocked-path)). A status report is not completion: never use completion language or a final delivery format while an implementation task remains unchecked or in progress.
 
 ## Inputs
 
 - The user's request: the deliverable asked for, the permitted effects, and the change id when one is named.
 - On resumption, the existing records of the open mandate: the specs, `tasks.md`, Git and the verification records (see `### Resume`).
-- Preconditions: Git and OpenSpec are available when the work involves a change. Use an isolated browser automation tool when web behavior needs observation. Report any missing capability that blocks evidence under the mandate.
+- Preconditions: Git and Node.js 22.20 or later are available when the work involves a change; the OpenSpec backend ships inside this skill package. Use an isolated browser automation tool when web behavior needs observation. Report any missing capability that blocks evidence under the mandate.
 
 ## Procedure
 
@@ -139,18 +145,23 @@ The two lists below are the registry, the single source of what exists. `firefly
 ### Runtime subcommands
 
 - `firefly init [project-dir]` — initialize missing OpenSpec project metadata with `openspec init --tools none`.
-- `firefly doctor` — inspect this skill package and report `OK`, `MISS` or `DRIFT` against its installation baseline. The command is read-only.
+- `firefly new <change-id>` — scaffold the named change. The ID identifies the change directory and uses lowercase kebab case.
+- `firefly list [--json]` — list active changes and their IDs.
+- `firefly status [change-id] [--json]` and `firefly show [change-id] [--json]` — inspect artifact progress or change content. Pass the real change ID when known from the mandate. With no ID, either command selects the only active change. An empty or ambiguous list requires resolution. Read `firefly <command> --help` for argument meanings and examples.
+- `firefly spec <instructions|templates|schemas>` — query the specification backend for the local project. Use `spec raw <command>` only for a user-requested native operation under its own authority. Within Firefly workflows use `init` and `validate` for project initialization and Chinese-compatible strict validation, and follow `firefly docs` and `firefly archive` for spec sync and archive.
+- `firefly doctor` — inspect this skill package and report `OK`, `MISS` or `DRIFT` against its installation baseline. With `--skill-dir` or `--skills-dir` it also compares that copy with the runtime it runs from. It always compares the OpenSpec bundled with this skill package with the baseline in `references/upstreams.json`. The command is read-only.
 - `firefly config [--root PROJECT]` — verify project playbook anchors and resolve model preferences.
-- `firefly repair` — repair missing or drifted firefly-managed assets from firefly-owned copies, preserving backups before replacement.
-- `firefly validate [--root <project-root>] [--change <id>]` — strictly validate one change and its matching main specs, or the whole project when no change is specified.
-- `firefly tasks [arguments]` — list unfinished tasks across all active, unarchived changes; the read-only task overview.
+- `firefly repair` — repair missing or drifted firefly-managed assets from firefly-owned copies, preserving backups before replacement. A runtime older than the skill package is brought up to date by `manage.sh bootstrap --sync`, not by repair.
+- `firefly validate <change-id|all> [--root <project-root>]` — strictly validate one change and its matching main specs. Use explicit `all` for the whole project. It also lints each change's delta specs: every scenario carries a stable ID and one `Source` line that names an existing record, and weakening or unverifiable wording is reported as a warning.
+- `firefly tasks <change-id|all> [--root <project-root>]` — list unfinished tasks for one active change. Use explicit `all` for every active change. When passing a known change ID to either command, use `-- <change-id>` as the final arguments so an ID named `all` stays scoped.
+- `firefly coverage <change-id> [--root <project-root>] [--json]` — read-only. For every row of the change's `## Scenario map`, whether the designated verifier's observation exists on the current candidate and spec version, and what it says. A row reported `missing`, `stale`, `fail`, `unverified` or `not-applicable` supports no conclusion. It judges no candidate: the verdict stays with the independent reviewer.
 - `firefly diagram <feature-name> <output-directory>` — produce a timestamped Mermaid source and rendered SVG using the [Mermaid guide](references/abilities/mermaid-diagram-specialist/guide.md). Place workflow diagrams under `openspec/think/` to keep them outside the candidate snapshot.
-- `firefly snapshot` — print the candidate snapshot of the worktree; with `--spec <id>` and `--tasks <id>`, the spec package version and the task package version.
+- `firefly snapshot worktree` — persist the candidate snapshot of the worktree. Use `--check <candidate-sha>` for a non-persisting comparison, `--spec <id>` and `--tasks <id>` for package versions, or `--ignored` to report how many ignored untracked files the candidate leaves out.
 - `firefly record <subcommand> [options]` — append one validated row to a handoff carrier; see `firefly record --help`.
 
 ### Skill subcommands
 
-- `firefly next` — propose the next step, read-only (see `### firefly next`). Fixed end: the proposal returned; no file changed.
+- `firefly next` — propose the next step, read-only for the project (see `### firefly next`). Fixed end: the proposal returned with the project unchanged.
 - `firefly think` — clarify a requirement before any proposal, one question at a time, for the trade-offs only the owner who carries their consequences may settle. Fixed end: the minutes under `openspec/think/` returned with a next-step recommendation.
 - `firefly draw` — settle which first user behavior is worth delivering when questions cannot: a one-page comparison, a sequence diagram, a disposable probe. Fixed end: the concept handoff — selected behavior, rejected interpretations, counterexamples, evidence pointers, first testable slice — on record; a diagram-only mandate ends with the diagram and its open boundaries.
 - `firefly bounds` — agree the quality constraints beside the scenarios before implementation, and run the affected checks of a constraint axis when a review dispatches them. Fixed end: the constraint entries returned to the proposal; dispatched checks return their results to the review.
@@ -170,7 +181,7 @@ The two lists below are the registry, the single source of what exists. `firefly
 - `firefly tasks` — divide a ready spec into independently verifiable tasks and write the two-way scenario map; the query entry lists unfinished tasks read-only. Fixed end: `tasks.md` complete — task groups, the baseline, targeted and integrated commands, every required scenario and check mapped both ways.
 - `firefly implement` — deliver one change that has passed its ready decision: one implementer per task group, candidate snapshots fixed, designated observations completed, task groups integrated. Fixed end: every task group integrated on the target baseline and the integrated candidate `accepted`.
 - `firefly context` — load working context on demand for any firefly mandate and compress handoffs for a successor. Fixed end: the rebuilt state, or the handoff summary, returned; control passes on.
-- `firefly review` — judge one fixed candidate through independent reviewers who did not produce it. Fixed end: one of the four verdicts with its findings, reservations and next owner, recorded and returned; the comparison of a module-wide simplification returns one of three outcomes and records no verdict row.
+- `firefly review` — judge one fixed candidate through independent reviewers who did not produce it. Fixed end: one of the four verdicts with its findings, reservations and next owner, recorded and returned; the comparison of a module-wide simplification returns one of three outcomes and records no verdict row. `firefly review <change> --panel` is the same review with several reviewers under the [panel rules](references/abilities/firefly-review/references/panel.md).
 - `firefly pr` — deliver one accepted candidate as a pull request, the description written first for the reviewer who must decide whether to merge. Fixed end: the description with its acceptance pointers delivered; each authorized action executed with its actual result returned.
 - `firefly archive` — own three separately commissioned endpoints after `ACCEPT`: the read-only launch readiness assessment, the local archive of one named change, and the launch under its own mandate. Fixed end: the closeout ledger delivered; the archive moved with validation green; the stages advanced, stopped or rolled back under the plan.
 - `firefly retro` — review an actual failure or repeated rework on a delivered change and locate the cause at one layer. Fixed end: `retro.md` written and the improvement proposals returned for approval; the activation of a rule is a separate approval.
@@ -190,7 +201,8 @@ The handoffs between the controller and each skill follow the table under `### W
 - required evidence is unavailable under existing authority, tools or environment;
 - retries make no progress, such as a repair loop with no verifiable progress;
 - the next effect requires new authority: external transmission, launch, destructive removal;
-- a promise has to change and requires its owner's decision.
+- a promise has to change and requires its owner's decision;
+- an environmental blocker is established — a network, a permission, a quota or a resource the mandate cannot supply: it is reported at once with what unlocks it, and the gate decides the path ([continuation rules](references/continuation.md#continue-around-a-blocked-path)).
 
 Automatic execution of the escalated work stops: no verdict or approval is inferred in the owner's place.
 

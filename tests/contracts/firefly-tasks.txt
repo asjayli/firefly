@@ -8,6 +8,9 @@
 +trigger: The controller names this skill under `firefly-propose`
 +trigger: once the spec is ready to be divided
 +trigger: The user names `firefly tasks`, or asks only which tasks remain
+# A status question is not the listing: it is answered under the continuation
+# rules, and the listing is one of its sources.
++trigger: is answered under the [status-question rules]
 
 # A status request is the query entry and grants no write.
 +mandate: Take the query entry: write no file, tick no item, repair nothing
@@ -116,6 +119,11 @@
 +output: goes beyond what the scenarios the task group serves need, the files their checks need included
 +output: at the end of the step or the command line that has it, in the form `External effect: <effect>`
 +output: No field, command or row is left as a placeholder
+# An Expected is a usable result, met by a check that reads it — never by a
+# file or an exit code alone.
++output: stated as a usable result
++output: without the agreed check that reads it
++output: each names the check that opens, verifies or runs the result
 # Under a proposal-only mandate the return carries the writes and side effects the
 # task groups need, the integration writes among them. The delivery mandate is
 # recorded from the request's words plus what the task package declares, when the

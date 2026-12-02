@@ -30,7 +30,7 @@ metadata:
 
 **Not granted.**
 
-- Repairing OpenSpec overrides when the upstream OpenSpec version differs from the override snapshot version.
+- Restoring an asset from any source other than the target's own receipt and baseline: repair has no other copy to restore from.
 
 ## Inputs
 
@@ -40,9 +40,10 @@ metadata:
 
 ### Run the repair
 
-1. Run the installed runtime's `repair` command: `"<skill-root>/scripts/firefly.sh" repair`.
-   If the runtime is missing or cannot start, use a complete Firefly source package: `bash firefly/scripts/manage.sh repair --skills-dir <absolute-skill-parent>` from its repository root.
-2. It refuses to repair OpenSpec overrides when the upstream OpenSpec version differs from the override snapshot version, to avoid downgrading upstream.
+1. Run `repair` with the absolute command for the managed installation named by the user.
+   If that command cannot run, use `bash "<skill-root>/scripts/manage.sh" repair --skill-dir "<absolute-managed-directory>"` from a complete source bundle. The target's receipt and baseline supply the files to restore.
+2. Recheck the same managed target with `doctor` and report the results and backups.
+3. A managed runtime that is whole but older than the skill package is not repaired: `bash "<skill-root>/scripts/manage.sh" bootstrap --sync` updates it from the package and keeps its earlier copy as a backup. A copy a skills CLI installed has no receipt, so `repair --skills-dir` cannot restore it; `doctor --skills-dir` still checks its structure and compares it with the runtime.
 
 ## Outputs
 
@@ -54,7 +55,7 @@ metadata:
 
 ## Stop and escalate
 
-- The upstream OpenSpec version differs from the override snapshot version. Owner: the requester.
+- The target receipt or baseline is missing or invalid and there is no complete source bundle available for reinstall. Owner: the requester.
 
 ## Boundaries
 

@@ -18,7 +18,7 @@ The shared rules are in `<skill-root>/references/handoff-contract.md`. This skil
 
 - **Planning entry.** The controller names this skill under `firefly-propose`, with the change id, once the spec is ready to be divided: the change has a spec package version, every required scenario carries its stable ID and decision source, and a contract that `firefly-arch` had to settle is written back into the scenarios. The planner writes the task package.
 - **Planning entry, again.** The controller names it when the joint decision returns the task package, when `firefly validate --root` names this change's `tasks.md` as not compliant (the validator as shipped does not read that file), or when a repair scenario handed over from `firefly-debug` needs a minimal task.
-- **Query entry.** The user names `firefly tasks`, or asks only which tasks remain. Run the listing command and report its output.
+- **Query entry.** The user names `firefly tasks`, or asks only which tasks remain. Run the listing command and report its output. A question that asks whether work is all done is answered under the [status-question rules](../../continuation.md#answer-a-status-question); the listing is one of its sources.
 
 ## When not to use
 
@@ -46,7 +46,7 @@ The shared rules are in `<skill-root>/references/handoff-contract.md`. This skil
 **Permitted effects**
 
 - Planning entry: write `openspec/changes/<id>/tasks.md`, and nothing else.
-- Planning entry: run `"<skill-root>/scripts/firefly.sh" validate --root <project-root> --change <id>` and `"<skill-root>/scripts/firefly.sh" snapshot --spec <id>`; neither writes a carrier.
+- Planning entry: run `"<skill-root>/scripts/firefly.sh" validate --root <project-root> -- <id>` and `"<skill-root>/scripts/firefly.sh" snapshot --spec <id>`; neither writes a carrier.
 - Query entry: none.
 
 **Not granted**
@@ -180,7 +180,7 @@ One row per scenario × check or branch, placed after the three groups of comman
 - **Scenario**: the stable ID and the check or branch. **Check**: a command id, or the name of a manual or browser step.
 - **Task**: the group that delivers the behavior. With `Scenarios:` on the group, this is the two-way map.
 - **Verifier**: see "Who observes".
-- **Expected**: the observable outcome of a correct implementation.
+- **Expected**: the observable outcome of a correct implementation, stated as a usable result: what opens, verifies or runs, never the presence of a file or the exit of a command without the agreed check that reads it (contract, What a `pass` establishes).
 - **Observed at**: every row is observed at `integrated` (on the target baseline), because the review judges the integrated candidate only. `task` (before integration) adds an earlier observation. A task group that other groups depend on takes it as well for the check of the promise it provides ("Dependencies").
 - **Candidate**: which candidate snapshot the row is observed on: `task candidate`, `integrated candidate`, or both. `firefly record observe` writes the identifier when the observation is made; none is typed here.
 - **Spec version**: the spec package version, what `"<skill-root>/scripts/firefly.sh" snapshot --spec <id>` prints. It is also the content digest of every scenario. A commit of the task package does not change it; only a change to the spec content does, and it does so whichever scenario is edited.
@@ -226,13 +226,14 @@ The joint decision checks a task package for failure branches, cycles, non-repla
 11. Every external side effect is declared in the task package, at the end of the step or the command line that has it, in the form `External effect: <effect>`: a push, a release or a data deletion for example, and what integration needs besides edits, a local commit, a merge of the task group into the target baseline or the creation of a child worktree.
 12. Under a proposal-only mandate, the return lists the writes and the side effects the task groups need, as the task package declares them, and says whether a task group needs a child worktree, a local commit or a merge into the target baseline; those three are granted only by the request's words. The delivery mandate is recorded from the request's words plus what the task package declares (`firefly-implement`).
 13. No field, command or row is left as a placeholder.
+14. No row's `Expected` rests on a file existing or on a zero exit code without the check agreed for that result; each names the check that opens, verifies or runs the result.
 
-Before the handover, run `"<skill-root>/scripts/firefly.sh" validate --root <project-root> --change <id>`. The validator as shipped reads the spec package and not `tasks.md`: the task package is judged by the list above. A failure that names this change's `tasks.md` is repaired here and the command is rerun. A failure that names anything else is returned to the controller as it is: it is not this skill's to repair.
+Before the handover, run `"<skill-root>/scripts/firefly.sh" validate --root <project-root> -- <id>`. The validator as shipped reads the spec package and not `tasks.md`: the task package is judged by the list above. A failure that names this change's `tasks.md` is repaired here and the command is rerun. A failure that names anything else is returned to the controller as it is: it is not this skill's to repair.
 
 ### List tasks (query entry)
 
-1. Run `"<skill-root>/scripts/firefly.sh" tasks [project_dir]`. Without `project_dir` it reads the current directory.
-2. Report the output as printed: active, unarchived changes by creation time ascending, each with only its unfinished checklist items. A change with no unfinished item is not listed.
+1. For a known target, run `"<skill-root>/scripts/firefly.sh" tasks --root "<project-root>" -- "<change-id>"`. Use `tasks all --root "<project-root>"` for a requested project-wide overview. Use `list` when the query leaves the target unclear.
+2. Report unfinished checklist items and distinguish changes whose task file has not been generated. The all-changes view sorts by change metadata modification time, using the directory time when metadata is absent.
 
 The listing reads the same `tasks.md` the planning entry wrote; there is no second ticket list to maintain. A ticked or an unticked item says nothing about the ready decision: whether a change may start is read only from `## Ready decision`, by the version comparison under "Handoffs".
 

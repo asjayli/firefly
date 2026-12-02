@@ -5,10 +5,23 @@ The following notices record upstream dependencies and derivations.
 
 ## OpenSpec
 
-[OpenSpec](https://www.npmjs.com/package/@fission-ai/openspec) is a separately
-installed MIT-licensed runtime dependency. The CI baseline is 2.2.0. The Firefly proposal guide and the
-spec-sync reference draw on OpenSpec workflow material. The historical patches
-under `assets/openspec/` are repository assets outside the standalone package.
+[OpenSpec](https://github.com/Fission-AI/OpenSpec) 2.2.0 (tag `v2.2.0`) is
+MIT-licensed and ships inside the skill package as a controlled copy under
+`firefly/vendor/openspec/`: telemetry, the update check, the self-upgrade, the
+standalone install and the `skills` package dependency are removed, so the
+backend never reaches the network. `firefly/vendor/openspec/UPSTREAM.md`
+records the commit it was built from and `FIREFLY-PATCHES.md` beside it lists
+every change; `scripts/vendor-openspec.mjs` rebuilds the copy. The Firefly
+proposal guide and the spec-sync reference draw on OpenSpec workflow material.
+
+The copy carries OpenSpec's production dependencies, 56 packages pinned by
+`firefly/vendor/openspec/package-lock.json`, under their own licenses: MIT
+(`@inquirer/*`, `chalk`, `commander`, `ora`, `zod`, `picomatch`, `tinyglobby`
+and the rest), ISC (`cli-width`, `isexe`, `mute-stream`, `signal-exit`,
+`which`, `yaml`) and BSD-3-Clause (`diff`). Each package keeps its license
+file in place. The agent folder table in `src/core/agent-registry.ts` of the
+patched source is data taken from the MIT-licensed
+[skills](https://github.com/vercel-labs/skills) package at 1.8.1.
 
 ## superpowers
 

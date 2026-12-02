@@ -35,7 +35,7 @@ The mandate says what the controller may do with your return: arrange a repair u
 
 ## The review package is the change
 
-[PACKAGE_DIFF_PATH] is the authoritative view of the implementation. Read it once. Do not re-derive the change with Git. It leaves out `openspec/changes/` and `openspec/think/`: read the spec, the tasks and the records from the carriers named above. If it is missing or unreadable, stop and return no verdict: say that the package is unavailable and name its path. Do not rebuild it from the commit range.
+[PACKAGE_DIFF_PATH] is the authoritative view of the implementation. Read it once. Do not re-derive the change with Git. Its first lines state its size and the digest of what follows them. A package that says it is over 3000 lines is read in parts, and your return says so; a binary file it names is one you cannot read in the package, and belongs in your reservations unless other evidence covers it. It leaves out `openspec/changes/` and `openspec/think/`: read the spec, the tasks and the records from the carriers named above. If it is missing or unreadable, stop and return no verdict: say that the package is unavailable and name its path. Do not rebuild it from the commit range.
 
 ## Read-only
 
@@ -108,6 +108,7 @@ Return this form. Every line is present; an empty list is written `none`.
       - [P0] <scenario> <check> <file:line>: <what is wrong>. <why it matters>. <evidence>
     Checks to rerun: <names, for RECHECK>
     Missing evidence: <what, for INSUFFICIENT_EVIDENCE>
+    Unlock options: <for an environmental blocker: action — consequence (authorized by …); …, or none>
     Next owner: <role>
 
 A return without the package identity, with a value outside the four, with an `ACCEPT` that lacks its reservation list, with a `REVISE` that carries no `REVISE` finding, or without its report on each prior finding of the package is not a verdict. The controller counts it as a failed dispatch.
@@ -184,6 +185,7 @@ The return form it uses:
       - <unverified item | uncovered input | non-blocking finding>: <text> (touches-required: <yes|no>)
     Outputs that cannot be kept, and the invariants they break: <list, for REVISE>
     Missing evidence: <what, for INSUFFICIENT_EVIDENCE>
+    Unlock options: <for an environmental blocker: action — consequence (authorized by …); …, or none>
     Next owner: <role>
 
 A return without the package identity, with a value outside the three, with an `ACCEPT` that lacks its reservation list or one of its lists, or with an item marked `touches-required: yes` under `ACCEPT` is not a return the controller can act on. The controller counts it as a failed dispatch.
@@ -198,7 +200,7 @@ Do not send this section.
 | `[PACKAGE_ID]` | `<change-name>@<snapshot12>.<generation>` |
 | `[MANDATE_ID]`, `[OBJECTIVE]`, `[PERMITTED_EFFECTS]`, `[TERMINAL_CONDITION]` | The mandate record |
 | `[BASE]` | The baseline of the `Preflight` section: its Baseline commit when its Worktree snapshot is the tree of that commit, otherwise its Worktree snapshot |
-| `[SNAPSHOT_SHA]` | The output of `firefly snapshot` |
+| `[SNAPSHOT_SHA]` | The output of `firefly snapshot worktree` |
 | `[PACKAGE_DIFF_PATH]` | `openspec/changes/<id>/evidence/<snapshot12>/<generation>/package.diff`, the path printed by `review-package` |
 | `[RANGE]` | `BASE..<full-candidate-tree-sha>`, as the first line of the package file reads |
 | `[SPEC_VERSION]` | The output of `firefly snapshot --spec <change>` |

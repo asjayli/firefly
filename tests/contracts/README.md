@@ -1,6 +1,8 @@
 # Contract anchors
 
-One file per skill: `tests/contracts/<skill-id>.txt`. `tests/test-skill-contracts.sh` applies each file to the skill's `SKILL.md` concatenated with every `references/*.md` beside it, on both rendered platform copies. A miss fails the lint.
+One file per skill: `tests/contracts/<skill-id>.txt`. `tests/test-skill-contracts.sh` applies each file to the skill's `SKILL.md` concatenated with every `references/*.md` beside it. A miss fails the lint.
+
+The lint is worth what it fails on, so it ends by turning on itself: for each anchor file it removes the first `+` phrase from a copy of the skill and lints the copy alone. A lint that still passes has stopped guarding, and the run fails with `self-check`.
 
 ## Format
 
@@ -38,12 +40,11 @@ A `+` line without a known tag is a format error.
 
 ## Environment
 
-The lint reads these variables, which exist so the test can lint a temporary tree or check a skill before it is rendered:
+The lint reads these variables, which exist so a test can lint a temporary tree or check a skill before it is rendered:
 
 | Variable | Default | Effect when set |
 |---|---|---|
-| `FIREFLY_SKILLS_ROOT` | `firefly/references/abilities` | |
-| `FIREFLY_RENDERED_ROOT` | `assets` (expects `<root>/<platform>/skills` beneath it) | |
+| `FIREFLY_SKILL_ROOT` | `firefly` | The controller's package directory: its `SKILL.md` and `references/*.md`. |
+| `FIREFLY_SKILLS_ROOT` | `<skill-root>/references/abilities` | The capability guides. |
 | `FIREFLY_CONTRACTS_ROOT` | `tests/contracts` | |
-| `FIREFLY_SKIP_ANCHORS` | unset | `1`: skip the anchor file and the rendered copies; lint the source alone. |
-| `FIREFLY_LINT_ONLY` | unset | `1`: run the lint only, without the negative self-check. |
+| `FIREFLY_LINT_ONLY` | unset | `<skill>`: lint that one skill alone, without the checks that span the whole set and without the self-check. The self-check uses it to lint a temporary tree. |

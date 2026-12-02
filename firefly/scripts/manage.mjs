@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { directories, entries, inventory, stat, verifyBundle, within } from './bundle.mjs';
@@ -10,17 +11,27 @@ const sourceRoot = process.argv[2];
 
 function usage() {
   console.log('Usage: manage.sh install --skills-dir DIR [--bin-dir DIR] [--references-dir DIR] [--scripts-dir DIR]');
-  console.log('       manage.sh doctor|repair [--skills-dir DIR]');
+  console.log('       manage.sh bootstrap [--bin-dir DIR] [--sync]');
+  console.log('       manage.sh doctor|repair [--skill-dir DIR | --skills-dir DIR]');
 }
 
-function parse(args, allowed) {
+// parse <args> <allowed> [flags] — the options of a manage.sh mode. An
+// option in <allowed> takes a directory; one in <flags> stands alone.
+function parse(args, allowed, flags = []) {
   const options = new Map();
-  for (let index = 0; index < args.length; index += 2) {
+  for (let index = 0; index < args.length;) {
     const [name, value] = args.slice(index, index + 2);
+    if (flags.includes(name)) {
+      if (options.has(name)) throw new Error(`Invalid argument: ${name}`);
+      options.set(name, true);
+      index += 1;
+      continue;
+    }
     if (!allowed.includes(name) || options.has(name) || !value || value.startsWith('--') || /[\r\n]/.test(value)) {
       throw new Error(`Invalid argument: ${name}`);
     }
     options.set(name, path.resolve(value));
+    index += 2;
   }
   return options;
 }
@@ -96,8 +107,12 @@ function transact(changes) {
   function ensureDirectory(directory) {
     if (stat(directory)) return;
     ensureDirectory(path.dirname(directory));
-    fs.mkdirSync(directory);
-    madeDirectories.push(directory);
+    try {
+      fs.mkdirSync(directory);
+      madeDirectories.push(directory);
+    } catch (error) {
+      if (error.code !== 'EEXIST' || !stat(directory)?.isDirectory()) throw error;
+    }
   }
   try {
     for (const change of changes) {
@@ -110,6 +125,7 @@ function transact(changes) {
     }
     for (const step of staged) {
       const current = stat(step.target);
+      if (step.createOnly && current) throw new Error(`Destination already exists: ${step.target}`);
       if (Boolean(current) !== Boolean(step.original) ||
           (current && (current.dev !== step.original.dev || current.ino !== step.original.ino))) {
         throw new Error(`Destination changed during preparation: ${step.target}`);
@@ -167,6 +183,128 @@ function matchesInventory(target, entry, expected) {
   }
 }
 
+function prepareBaseline(destination) {
+  fs.mkdirSync(destination);
+  for (const entry of entries) {
+    fs.cpSync(path.join(sourceRoot, entry), path.join(destination, storedName(entry)), { recursive: true });
+  }
+  verifyBundle(destination, storedName('SKILL.md'));
+}
+
+function writeReceipt(destination, record) {
+  fs.writeFileSync(destination, JSON.stringify(record, null, 2) + '\n');
+}
+
+function requireHealthyRuntime(root) {
+  const record = receipt(root);
+  if (!record) throw new Error(`Runtime is not a managed Firefly installation: ${root}`);
+  knownBaseline(root, record);
+  const targets = entryTargets(root, record.links);
+  if (!entries.every((entry, index) => matchesInventory(targets[index], entry, record.inventory[index]))) {
+    throw new Error(`Firefly assets have drifted: ${root}. Run the managed command with repair.`);
+  }
+}
+
+function requireManagedCommand(command) {
+  if (!stat(command)?.isSymbolicLink()) throw new Error(`Command already exists: ${command}`);
+  const launcher = path.resolve(path.dirname(command), fs.readlinkSync(command));
+  const discovery = path.dirname(path.dirname(launcher));
+  if (path.basename(discovery) !== 'firefly' || path.join(discovery, 'scripts', 'firefly.sh') !== launcher) {
+    throw new Error(`Command already exists: ${command}`);
+  }
+  requireHealthyRuntime(physical(discovery));
+}
+
+function reportCommand(command) {
+  const first = (process.env.PATH ?? '').split(path.delimiter).map(directory => path.resolve(directory, 'firefly'))
+    .find(candidate => {
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        return fs.statSync(candidate).isFile();
+      } catch {
+        return false;
+      }
+    });
+  if (!first) console.error(`firefly: add ${path.dirname(command)} to PATH or use the absolute command path.`);
+  else if (physical(first) !== physical(command)) console.error(`firefly: ${first} takes precedence on PATH; use ${command}.`);
+  console.log(command);
+}
+
+// The entries of the runtime that differ from the skill package it was
+// installed from: the two copies drift whenever a skills CLI updates the
+// package and leaves the runtime in place.
+function driftedEntries(root) {
+  return entries.filter(entry => {
+    try {
+      return !isDeepStrictEqual(inventory(root, entry), inventory(sourceRoot, entry));
+    } catch {
+      return true;
+    }
+  });
+}
+
+function bootstrap(options) {
+  const home = os.homedir();
+  if (!path.isAbsolute(home)) throw new Error('An absolute user home directory is required');
+  const command = path.join(physical(options.get('--bin-dir') ?? path.join(home, '.local', 'bin')), 'firefly');
+  // The command is published, or found already managed; either way the
+  // runtime is checked against the skill package that runs this.
+  if (stat(command)) requireManagedCommand(command);
+
+  const dataHome = process.env.XDG_DATA_HOME;
+  const dataRoot = dataHome && path.isAbsolute(dataHome) ? dataHome : path.join(home, '.local', 'share');
+  const discovery = path.join(dataRoot, 'firefly', 'runtime', 'firefly');
+  const root = physical(discovery);
+  if (overlap(root, sourceRoot) || overlap(sourceRoot, command)) {
+    throw new Error('Bootstrap runtime, skill source and command paths must be separate');
+  }
+  if (stat(root)) {
+    requireHealthyRuntime(root);
+  } else {
+    verifyBundle(sourceRoot);
+    const record = { version: 1, links: {}, inventory: entries.map(entry => inventory(sourceRoot, entry)) };
+    try {
+      transact([{
+        target: root,
+        createOnly: true,
+        prepare(destination) {
+          fs.mkdirSync(destination);
+          for (const entry of entries) fs.cpSync(path.join(sourceRoot, entry), path.join(destination, entry), { recursive: true });
+          prepareBaseline(path.join(destination, baselineName));
+          writeReceipt(path.join(destination, receiptName), record);
+          requireHealthyRuntime(destination);
+        },
+      }]);
+    } catch (error) {
+      if (!stat(root)) throw error;
+      requireHealthyRuntime(root);
+    }
+  }
+
+  // A runtime that is whole but older than the skill package is drift too:
+  // the command would then refuse what the guides ask of it.
+  const drifted = driftedEntries(root);
+  if (drifted.length) {
+    if (options.has('--sync')) {
+      install(new Map([['--skills-dir', path.dirname(discovery)], ['--bin-dir', path.dirname(command)]]));
+    } else {
+      console.error(`STALE ${root}: differs from the skill package at ${sourceRoot} in ${drifted.join(', ')}.`);
+      console.error('Run manage.sh bootstrap --sync from that package to update the runtime; its earlier copy is kept as a backup.');
+      process.exitCode = 1;
+    }
+  }
+
+  if (!stat(command)) {
+    try {
+      transact([{ target: command, createOnly: true, link: path.join(discovery, 'scripts', 'firefly.sh') }]);
+    } catch (error) {
+      if (!stat(command)) throw error;
+      requireManagedCommand(command);
+    }
+  }
+  reportCommand(command);
+}
+
 function install(options) {
   const skills = options.get('--skills-dir');
   if (!skills) throw new Error('--skills-dir is required');
@@ -200,23 +338,14 @@ function install(options) {
   const changes = entries.flatMap((entry, index) =>
     matchesInventory(targets[index], entry, contents[index]) ? [] : [copy(targets[index], path.join(sourceRoot, entry))]);
   if (!previousBaselineValid || !isDeepStrictEqual(previous?.inventory, contents)) {
-    changes.push({
-      target: path.join(root, baselineName),
-      prepare(destination) {
-        fs.mkdirSync(destination);
-        for (const entry of entries) {
-          fs.cpSync(path.join(sourceRoot, entry), path.join(destination, storedName(entry)), { recursive: true });
-        }
-        verifyBundle(destination, storedName('SKILL.md'));
-      },
-    });
+    changes.push({ target: path.join(root, baselineName), prepare: prepareBaseline });
   }
   const next = { version: 1, links, inventory: contents };
   if (!isDeepStrictEqual(previous, next)) {
     changes.push({
       target: path.join(root, receiptName),
       prepare(destination) {
-        fs.writeFileSync(destination, JSON.stringify(next, null, 2) + '\n');
+        writeReceipt(destination, next);
       },
     });
   }
@@ -248,11 +377,14 @@ function check(mode, options) {
   const root = physical(discovery);
   const record = receipt(root);
   if (!record) {
-    if (mode === 'repair' || skillDir || skillsDir || stat(path.join(root, baselineName))) {
+    // A copy a skills CLI installed has no receipt and no baseline: repair
+    // has nothing to restore from, but doctor still checks its structure.
+    if (mode === 'repair' || stat(path.join(root, baselineName))) {
       throw new Error(`Installation receipt is missing: ${root}`);
     }
     verifyBundle(root);
-    console.log(`OK ${root} (package structure checked)`);
+    console.log(`OK ${root} (package structure checked; no installation baseline, so later changes to it cannot be told)`);
+    compareWithRuntime(root, entries.map(entry => path.join(root, entry)));
     return;
   }
   const baseline = knownBaseline(root, record);
@@ -268,12 +400,38 @@ function check(mode, options) {
   }
   if (mode === 'repair') transact(changes);
   else if (changes.length) process.exitCode = 1;
+  if (mode !== 'repair') compareWithRuntime(root, targets);
+}
+
+// compareWithRuntime <root> <targets> — a doctor run from the managed runtime
+// on another copy of the skill says whether the two still agree. Either copy
+// can be the newer one: a skills CLI updates the package and leaves the
+// runtime, and the reverse happens after a manual install.
+function compareWithRuntime(root, targets) {
+  if (root === sourceRoot) return;
+  for (const [index, entry] of entries.entries()) {
+    let same;
+    try {
+      same = isDeepStrictEqual(inventory(path.dirname(targets[index]), path.basename(targets[index]), entry),
+        inventory(sourceRoot, entry));
+    } catch {
+      same = false;
+    }
+    if (same) {
+      console.log(`OK ${entry}: same as the runtime at ${sourceRoot}`);
+    } else {
+      console.log(`DRIFT ${entry}: ${root} and the runtime at ${sourceRoot} differ; run manage.sh bootstrap --sync from the newer copy`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 try {
   const [mode, ...args] = process.argv.slice(3);
   if (mode === '--help' || mode === '-h' || args.length === 1 && args[0] === '--help') {
     usage();
+  } else if (mode === 'bootstrap') {
+    bootstrap(parse(args, ['--bin-dir'], ['--sync']));
   } else if (mode === 'install') {
     install(parse(args, ['--skills-dir', '--bin-dir', '--references-dir', '--scripts-dir']));
   } else if (mode === 'doctor' || mode === 'repair') {

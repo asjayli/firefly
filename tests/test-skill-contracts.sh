@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Lint the standalone entry and the bundled capability guides.
+#
+# The lint is worth what it fails on, so its last step turns it on itself:
+# for each anchor file, the first `+` phrase is removed from a copy of the
+# skill and the copy is linted alone; the lint must fail on that phrase.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-SKILL_ROOT="$ROOT_DIR/firefly"
-SKILLS_ROOT="$SKILL_ROOT/references/abilities"
+# The three roots can point at a temporary tree. FIREFLY_LINT_ONLY names one
+# skill to lint alone, without the checks that span the whole set; the
+# self-check re-runs this script with it.
+SKILL_ROOT="${FIREFLY_SKILL_ROOT:-$ROOT_DIR/firefly}"
+SKILLS_ROOT="${FIREFLY_SKILLS_ROOT:-$SKILL_ROOT/references/abilities}"
 CONTRACTS_ROOT="${FIREFLY_CONTRACTS_ROOT:-$ROOT_DIR/tests/contracts}"
+LINT_ONLY="${FIREFLY_LINT_ONLY:-}"
 
 V2_VERSION='2.0'
 MAX_LINES=500
@@ -190,6 +198,9 @@ lint_v2() {
 
   while IFS= read -r file; do
     [[ "$file" == *.md ]] || continue
+    # The vendored upstream copy under vendor/ is third-party code, kept
+    # byte for byte: its text and file sizes are not this skill's to lint.
+    if [[ "$file" == "$dir"/vendor/* ]]; then continue; fi
     text="$(strip_html_comments "$file")"
     if [[ "$text" == *APPROVE* ]]; then
       fail "$skill" terms "retired verdict word in ${file#"$dir"/}"
@@ -207,6 +218,7 @@ lint_v2() {
   done < <(find "$dir" -type f | LC_ALL=C sort)
 
   while IFS= read -r file; do
+    if [[ "$file" == "$dir"/vendor/* ]]; then continue; fi
     if [[ "$(awk 'END { print NR }' "$file")" -gt "$MAX_LINES" ]]; then
       fail "$skill" line-limit "${file#"$dir"/} exceeds $MAX_LINES lines"
     fi
@@ -328,7 +340,7 @@ lint_route_coverage() {
   for name in "${dirs[@]}"; do
     [[ "${named[$name]:-}" == 1 ]] || fail firefly route-coverage "skill directory firefly-$name is not named in ## Commands"
   done
-  local runtime=' next init doctor config repair validate tasks diagram snapshot record '
+  local runtime=' next init doctor config repair validate coverage tasks diagram snapshot record new list show status spec '
   for ref in "${!named[@]}"; do
     [[ "${dirset[$ref]:-}" == 1 ]] && continue
     [[ "$runtime" == *" $ref "* ]] && continue
@@ -336,17 +348,106 @@ lint_route_coverage() {
   done
 }
 
-lint_all() {
-  local dir
-  lint_skill "$SKILL_ROOT" "$SKILL_ROOT/SKILL.md"
+# lint_one <skill> — lint one skill: the controller by its name, else a guide.
+lint_one() {
+  local skill="$1"
+  if [[ "$skill" == firefly ]]; then
+    lint_skill "$SKILL_ROOT" "$SKILL_ROOT/SKILL.md"
+  else
+    lint_skill "$SKILLS_ROOT/$skill" "$SKILLS_ROOT/$skill/guide.md"
+  fi
+}
+
+SELF_CHECK_TREES=()
+self_check_cleanup() {
+  local tree
+  for tree in ${SELF_CHECK_TREES[@]+"${SELF_CHECK_TREES[@]}"}; do rm -rf -- "$tree"; done
+}
+trap self_check_cleanup EXIT
+
+# remove_phrase <file> <phrase> — delete every occurrence of <phrase>.
+remove_phrase() {
+  local text
+  [[ -f "$1" ]] || return 0
+  text="$(cat "$1")"
+  [[ "$text" == *"$2"* ]] || return 0
+  printf '%s\n' "${text//"$2"/}" > "$1"
+}
+
+# self_check_tree <skill> <phrase> — build a temporary skill tree and print its
+# root: the named skill copied with every occurrence of <phrase> gone from its
+# text, every other skill linked to the real one.
+self_check_tree() {
+  local skill="$1"
+  local phrase="$2"
+  local root dir name file
+  root="$(mktemp -d "${TMPDIR:-/tmp}/firefly-anchor-self-check.XXXXXX")"
+  SELF_CHECK_TREES+=("$root")
+  mkdir "$root/skills"
   for dir in "$SKILLS_ROOT"/*/; do
     [[ -d "$dir" ]] || continue
-    case "$(basename "$dir")" in
-      firefly-*) lint_skill "$dir" "$dir/guide.md" ;;
-    esac
+    dir="${dir%/}"
+    name="$(basename "$dir")"
+    if [[ "$name" == "$skill" ]]; then cp -R "$dir" "$root/skills/$name"; else ln -s "$dir" "$root/skills/$name"; fi
   done
-  lint_route_coverage
-  lint_pins_complete
+  if [[ "$skill" == firefly ]]; then
+    cp -R "$SKILL_ROOT" "$root/firefly"
+    # The vendored copy is not linted (see lint_v2); copying it helps nothing.
+    rm -rf -- "$root/firefly/vendor"
+  else
+    ln -s "$SKILL_ROOT" "$root/firefly"
+  fi
+  if [[ "$skill" == firefly ]]; then
+    remove_phrase "$root/firefly/SKILL.md" "$phrase"
+    for file in "$root/firefly"/references/*.md; do remove_phrase "$file" "$phrase"; done
+  else
+    remove_phrase "$root/skills/$skill/guide.md" "$phrase"
+    for file in "$root/skills/$skill"/references/*.md; do remove_phrase "$file" "$phrase"; done
+  fi
+  printf '%s' "$root"
+}
+
+# lint_self_check — each anchor file must have a phrase the lint fails without.
+lint_self_check() {
+  local file skill phrase source tree status output
+  local count=0
+  for file in "$CONTRACTS_ROOT"/*.txt; do
+    [[ -f "$file" ]] || continue
+    skill="$(basename "$file" .txt)"
+    # The phrase is read with awk alone: a `sed | head` pair can race into
+    # SIGPIPE, which `set -o pipefail` turns into a random failure.
+    phrase="$(awk 'index($0, "+") == 1 { sub(/^\+[a-z-]+: /, ""); print; exit }' "$file")"
+    [[ -n "$phrase" ]] || continue
+    if [[ "$skill" == firefly ]]; then source="$SKILL_ROOT"; else source="$SKILLS_ROOT/$skill"; fi
+    [[ -d "$source" ]] || continue
+    tree="$(self_check_tree "$skill" "$phrase")"
+    status=0
+    output="$(FIREFLY_SKILL_ROOT="$tree/firefly" FIREFLY_SKILLS_ROOT="$tree/skills" FIREFLY_LINT_ONLY="$skill" bash "$0" 2>&1)" || status=$?
+    if [[ "$status" -eq 0 || "$output" != *"FAIL $skill anchors: required phrase missing: $phrase"* ]]; then
+      fail "$skill" self-check "the lint does not fail on a removed anchor: $phrase"
+    fi
+    rm -rf -- "$tree"
+    count=$((count + 1))
+  done
+  echo "self-check: $count anchor files, each fails its lint on a removed phrase"
+}
+
+lint_all() {
+  local dir
+  if [[ -n "$LINT_ONLY" ]]; then
+    lint_one "$LINT_ONLY"
+  else
+    lint_skill "$SKILL_ROOT" "$SKILL_ROOT/SKILL.md"
+    for dir in "$SKILLS_ROOT"/*/; do
+      [[ -d "$dir" ]] || continue
+      case "$(basename "$dir")" in
+        firefly-*) lint_skill "$dir" "$dir/guide.md" ;;
+      esac
+    done
+    lint_route_coverage
+    lint_pins_complete
+    lint_self_check
+  fi
   if [[ ${#FAILURES[@]} -gt 0 ]]; then
     echo "skill contracts: ${#FAILURES[@]} failed rule(s)" >&2
     return 1

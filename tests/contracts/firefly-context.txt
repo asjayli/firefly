@@ -43,6 +43,8 @@
 +input: A task group that is integrated on the target baseline but not ticked counts as incomplete
 +input: nothing is implemented again
 +input: A blocker is read from the dispatch and budget rows of the progress record and from the escalation
+# The heading the status-question rules link to for the reconciliation.
++input: ### Rebuild the state from what the carriers prove
 
 # output: what is written, when, and what is not written at all; the order and the limits of compression
 +output: Progress is written when produced, by the skill that produces it

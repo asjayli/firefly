@@ -12,8 +12,18 @@
 # Single source of truth for the workspace location, so task-brief and
 # review-package cannot drift to different directories.
 #
-# Usage: sdd-workspace
+# Usage: sdd-workspace [--if-exists]
+#   --if-exists  Print the path only when the workspace already exists, and
+#                touch nothing, not even its .gitignore. Exit 3 when the
+#                workspace does not exist: a reader finds no ledger there.
 set -euo pipefail
+
+mode="${1:-}"
+case "$mode" in
+  ''|--if-exists) ;;
+  *) echo "usage: sdd-workspace [--if-exists]" >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || { echo "usage: sdd-workspace [--if-exists]" >&2; exit 2; }
 
 root=$(git rev-parse --show-toplevel)
 powers_dir="$root/.superpowers"
@@ -27,6 +37,12 @@ fi
 if [ -L "$dir" ]; then
   echo ".superpowers/sdd must not be a symlink: $dir" >&2
   exit 2
+fi
+
+if [ "$mode" = --if-exists ]; then
+  [ -d "$dir" ] || exit 3
+  cd "$dir" && pwd
+  exit 0
 fi
 
 mkdir -p "$dir"

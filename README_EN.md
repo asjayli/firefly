@@ -18,7 +18,8 @@ firefly turns each user mandate into an acceptable deliverable: an investigation
 
 - Turns a mandate into an acceptable deliverable: four commissioning entries (find out why / propose without implementing / implement the approved design / review this candidate), each with a fixed terminal condition and evidence requirements.
 - Treats subcommands as the authorization boundary: a named entry such as `firefly think` or `firefly implement <change>` enters that capability's skill directly; the command name fixes the terminal condition and grants no unrelated effects — an investigation is never upgraded to edits.
-- Provides 23 skills plus a set of runtime subcommands (`init` / `doctor` / `repair` / `validate` / `tasks` / `diagram` / `snapshot` / `record`), and manages installation, health checks and repair of the global managed assets.
+- Provides 24 skills plus a set of runtime subcommands (`init` / `doctor` / `repair` / `validate` / `coverage` / `tasks` / `diagram` / `snapshot` / `record`), and manages installation, health checks and repair of the global managed assets.
+- Answers a status question as its reverse: asked whether everything is done, it reconciles every required condition, runs again the checks that can establish them, opens the answer with the count and lists every unfinished or blocked item before any finished one; an environmental blocker is reported as soon as it is established, with the options that unlock it.
 
 ### What firefly does not do
 
@@ -29,7 +30,19 @@ firefly turns each user mandate into an acceptable deliverable: an investigation
 
 ## Installation
 
-Load [firefly/](firefly/) as one skill directory using [SKILL.md](firefly/SKILL.md). To install a baseline and a command entry point, run from the repository root:
+Install the skill and invoke Firefly once in your agent host.
+
+```bash
+DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx skills@latest add asjayli/firefly
+```
+
+Firefly is zero-telemetry: it collects no usage data, and nothing it calls collects any either. The `skills` command-line tool reports the install source and the skill's file list by default; the two variables above turn that off. OpenSpec 2.2.0 ships inside the skill package as a controlled copy with its telemetry, update check and every network entry point removed; it never reaches the network. See "Managed install" below for a way to install that needs no telemetry switch.
+
+On the first workflow invocation that allows writes, the agent installs `~/.local/bin/firefly` and its repair baseline from the skill bundle, then continues the requested task. The managed runtime lives under `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime/firefly`. Firefly reuses any healthy managed command at the destination. Help and read-only queries run from the bundle without starting installation. If the host restricts writes to the user directory, run `bash <skill-directory>/scripts/manage.sh bootstrap` in a terminal. Add the command directory to `PATH` or run `~/.local/bin/firefly doctor` directly. A managed runtime older than the skill package makes bootstrap report `STALE`; `--sync` updates it and keeps the earlier copy as a backup.
+
+### Manual managed installation
+
+To choose the skill and command locations, run from a separate source checkout:
 
 ```bash
 bash firefly/scripts/manage.sh install --skills-dir /path/to/skills --bin-dir "$HOME/.local/bin"
@@ -45,7 +58,7 @@ If the runtime scripts are missing, run recovery from a complete Firefly source 
 bash firefly/scripts/manage.sh repair --skills-dir /path/to/skills
 ```
 
-The installer manages the selected Firefly installation only. Move any older installation out of your skill search path and remove its old global command before reusing the same destination.
+Updates and uninstalls through `npx skills` affect the host's skill directory. The global runtime remains installed. To update the first-use runtime, run `bash <skill-directory>/scripts/manage.sh bootstrap --sync` from the new skill directory; the earlier copy is kept as a backup. To uninstall that runtime, remove its command symlink and managed runtime directory. For a manual installation with custom paths, use its original locations.
 
 ## Skills
 
@@ -92,16 +105,25 @@ The user chooses the deliverable and the permitted effects; firefly chooses the 
 
 ```bash
 firefly init                  # check the global environment; run openspec init only when missing
-firefly tasks                 # list unfinished tasks across active changes, read-only
-firefly validate --root <dir> # Chinese OpenSpec strict validation (see below)
+firefly tasks all             # list unfinished tasks across active changes
+firefly validate all          # explicitly validate the whole project
+firefly list --json           # list changes
+firefly status                # show artifact status for the only active change
+firefly status --help         # explain the change ID and how to find or omit it
+firefly spec --help           # list specification backend commands and options
 firefly diagram <feature> <dir> # generate a timestamped .mmd and a rendered .svg
-firefly doctor                # inspect managed assets on this platform (OK/MISS/DRIFT); modifies nothing
+firefly doctor                # inspect managed assets on this platform (OK/MISS/DRIFT); modifies nothing; with --skills-dir it also compares that copy with the runtime, and it checks the OpenSpec bundled with the skill package against the baseline
 firefly repair                # restore missing or drifted managed assets, preserving backups
-firefly snapshot              # print the worktree candidate snapshot; --spec/--tasks for package versions
+firefly snapshot worktree     # fix the candidate snapshot; --spec/--tasks for package versions; --ignored counts ignored files
 firefly record <subcommand>   # append one validated row to a handoff carrier
+firefly coverage <change-id>  # read-only reconciliation of the scenario map against the observation record
 ```
 
 `firefly next` is the read-only skill entry: it extracts finished, promised-but-undone and unfolded goals from the session and the project, and proposes 3–5 items ordered by risk clearance, promise keeping, resumption, planned advance and debt cleanup — each with its evidence source, completion standard and matching firefly entry. When no signal exists, the gap is reported as is; no item is invented.
+
+Run `firefly --help` for an overview and `firefly <command> --help` for parameters. A change ID identifies a change listed by `firefly list`. Use `firefly new <change-id>` to create a change scaffold. `firefly status` and `firefly show` select the only active change automatically or list candidates when several are active. Agents should pass the change ID when the mandate identifies it.
+
+`firefly init` initializes a project. Both `validate` and `tasks` require a change ID or explicit `all`. For an existing change named `all`, run `firefly validate -- all` or `firefly tasks -- all`. Follow the `firefly docs` and `firefly archive` agent guides for spec sync and archive. Change commands discover the local project from subdirectories and accept an explicit `--root`. Use `firefly spec instructions`, `templates` or `schemas` for local queries. Explicitly select `firefly spec raw <command>` for native backend semantics. New projects default to Simplified Chinese prose and honor explicit project language requirements.
 
 ### Verdicts and escalation
 
@@ -123,15 +145,15 @@ A candidate travels from build to launch on one shared state table: **in progres
 firefly provides Chinese-compatible OpenSpec strict validation through `firefly validate` for requirements whose body uses the Chinese normative terms `必须`, `不得`, `禁止`, or `应当`, without changing source specs. It checks those terms, injects `MUST` only in a temporary copy, and then runs native strict validation:
 
 ```bash
-firefly validate --root <project-root>
+firefly validate all --root <project-root>
 ```
 
-The installer places a platform-neutral command at `~/.local/bin/firefly`; ensure that directory is on PATH to run `firefly validate --root <project-root>`. The command dispatcher supports the runtime subcommands `init`, `tasks`, `validate`, `diagram`, `doctor`, `repair`, `snapshot` and `record`. The adapter validates main specs and active changes, supports only the `spec-driven` schema, and does not support Chinese section or heading keywords: keep `## Requirements`, `### Requirement:`, and `#### Scenario:` in English.
+Run `firefly --help` for the runtime commands. The adapter validates main specs and active changes, supports only the `spec-driven` schema, and does not support Chinese section or heading keywords: keep `## Requirements`, `### Requirement:`, and `#### Scenario:` in English.
 
 ## Runtime dependencies
 
-Pass `--change <id>` to validate one active change and its corresponding main specs. Successful validation prints the SHA-256 of the staged input before adapting modal verbs. Reinstall from a complete source package to rebuild a damaged installation baseline. The record command uses `flock` to serialize updates to carriers in the same directory.
+Run `firefly validate <change-id>` to validate one active change and its corresponding main specs. Successful validation prints the SHA-256 of the staged input before adapting modal verbs. Validation also lints each change's specs: every scenario carries a stable ID `(S-number)` and one `Source` line naming an existing record, and a missing one fails; weakening words and unverifiable assertions are reported as warnings. Reinstall from a complete source package to rebuild a damaged installation baseline. The record command uses `flock` to serialize updates to carriers in the same directory.
 
 Use `firefly review <change> --panel` for an independent panel and `firefly verify-formal` for a named invariant. Set model preferences in `.firefly/models.json` and project-specific checks in `.firefly/playbooks/`. Use `firefly config` to validate configuration and `firefly doctor --upstreams` to inspect upstream versions and adaptations. [Project configuration](firefly/references/project-configuration.md)
 
-Installation, health checks and repair require Node.js 20 or later. OpenSpec 2.2.0 requires Node.js 22.20.0 or later. Git supports candidate snapshots and review. Install OpenSpec separately. `firefly init` runs `openspec init --tools none` in an isolated directory and imports the OpenSpec project config. Browser checks require an isolated browser automation tool. Mermaid rendering uses `mmdc` and task scanning can use `rg`. [Third-party notices](THIRD_PARTY_NOTICES.md)
+Installation, health checks and repair require Node.js 22.20 or later, which is what the bundled OpenSpec 2.2.0 needs. Git supports candidate snapshots and review. OpenSpec needs no separate install: `firefly/vendor/openspec/` is a controlled copy with its telemetry, update check and every network entry point removed, production dependencies included; `UPSTREAM.md` and `FIREFLY-PATCHES.md` inside it record where it came from and what changed. `firefly init` runs `openspec init --tools none` in an isolated directory and imports the OpenSpec project config. Browser checks require an isolated browser automation tool. Mermaid rendering uses `mmdc` and task scanning can use `rg`. [Third-party notices](THIRD_PARTY_NOTICES.md)

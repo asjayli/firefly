@@ -18,7 +18,8 @@ firefly 把用户的委托转成可验收的交付物：调查给出有依据的
 
 - 把一次委托转成可验收的交付物：四个委托入口（查清原因 / 给出方案暂不实现 / 实现已获准方案 / 评审这个候选）各有明确的终点与证据要求。
 - 以子命令为授权边界：`firefly think`、`firefly implement <change>` 这类命名入口直接进入对应技能；命令名固定终点，不附带无关效果，调查不会升级成改代码。
-- 提供 23 个技能与一组运行时子命令（`init` / `doctor` / `repair` / `validate` / `tasks` / `diagram` / `snapshot` / `record`），并管理全局受管资源的安装、检查与修复。
+- 提供 24 个技能与一组运行时子命令（`init` / `doctor` / `repair` / `validate` / `coverage` / `tasks` / `diagram` / `snapshot` / `record`），并管理全局受管资源的安装、检查与修复。
+- 按逆向回答状态提问：被问「都做完了吗」时先对账并重跑核验命令，回答以计数开头，未完成项与受阻项逐条列在已完成项之前；环境性阻塞一经确立即上报并附解锁选项。
 
 ### firefly 不做什么
 
@@ -29,7 +30,19 @@ firefly 把用户的委托转成可验收的交付物：调查给出有依据的
 
 ## 安装
 
-将 [firefly/](firefly/) 作为一个技能目录加载，入口为 [SKILL.md](firefly/SKILL.md)。需要安装基线和命令入口时，在仓库根运行：
+先安装技能，再在宿主中调用一次 Firefly。
+
+```bash
+DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx skills@latest add asjayli/firefly
+```
+
+firefly 零遥测：自身不收集任何使用数据，也不让所调用的依赖收集。`skills` 命令行工具默认上报安装来源与技能文件列表，上面的两个变量把它关掉；OpenSpec 2.2.0 随技能包一起分发，是去掉了遥测、更新检查与全部联网入口的受控副本，运行时不联网。不需要遥测开关的安装方式见下面的「手动受管安装」。
+
+首次执行允许写入的工作流时，Agent 会从技能包安装 `~/.local/bin/firefly` 和修复基线，然后继续当前任务。受管运行时保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/firefly/runtime/firefly`。已有健康的受管命令会直接复用；受管运行时落后于技能包时 bootstrap 报告 `STALE`，加 `--sync` 即更新并保留旧副本。帮助和只读查询直接使用技能包，不触发安装。如果宿主限制写入用户目录，可在终端手动执行 `bash <技能目录>/scripts/manage.sh bootstrap`。命令目录需要在 `PATH` 中，也可以直接执行 `~/.local/bin/firefly doctor`。
+
+### 手动受管安装
+
+需要指定技能和命令位置时，从独立源码副本运行：
 
 ```bash
 bash firefly/scripts/manage.sh install --skills-dir /path/to/skills --bin-dir "$HOME/.local/bin"
@@ -45,7 +58,7 @@ bash firefly/scripts/manage.sh install --skills-dir /path/to/skills --bin-dir "$
 bash firefly/scripts/manage.sh repair --skills-dir /path/to/skills
 ```
 
-安装和修复只操作指定的 Firefly 安装。旧版平台安装需自行移出技能搜索路径，并自行移除旧的全局命令后再使用相同目标。
+通过 `npx skills` 更新或卸载时，操作的是宿主技能目录。已安装的全局运行时会继续保留。要更新首次调用生成的全局运行时，从新版技能目录运行 `bash <技能目录>/scripts/manage.sh bootstrap --sync`，旧副本保留为备份。要卸载这份运行时，移除它的命令链接和受管运行时目录。对于自行指定位置的原生安装，使用原来的对应目录。
 
 ## 技能能力
 
@@ -93,16 +106,25 @@ bash firefly/scripts/manage.sh repair --skills-dir /path/to/skills
 
 ```bash
 firefly init                  # 检查全局环境；项目缺 OpenSpec 初始化时才执行 openspec init
-firefly tasks                 # 只读列出所有活跃变更的未完成任务
-firefly validate --root <目录> # 中文 OpenSpec 严格校验（见下节）
+firefly tasks all             # 列出所有活跃变更的未完成任务
+firefly validate all          # 显式校验整个项目，可能耗时较长
+firefly list --json           # 列出变更
+firefly status                # 查看唯一活跃变更的制品状态
+firefly status --help         # 查看变更 ID 的含义、来源和省略规则
+firefly spec --help           # 查看规格后端的命令和参数
 firefly diagram <功能> <目录>   # 生成带时间戳的 .mmd 与渲染 .svg
-firefly doctor                # 检查当前平台受管资产（OK/MISS/DRIFT），不改文件
+firefly doctor                # 检查当前平台受管资产（OK/MISS/DRIFT），不改文件；指定 --skills-dir 时另比较该副本与当前运行时，并核对技能包自带的 OpenSpec 版本
 firefly repair                # 修复缺失或漂移的受管资产，替换前保留备份
-firefly snapshot              # 打印工作树候选快照；--spec/--tasks 查两包版本
+firefly snapshot worktree     # 固定工作树候选快照；--spec/--tasks 查两包版本；--ignored 报告被忽略的文件数
 firefly record <子命令>        # 向交接载体追加一条经校验的记录行
+firefly coverage <变更ID>      # 只读对账 scenario map 与观察记录（缺失、过期、非 pass 的行）
 ```
 
 `firefly next` 是技能侧的只读入口：从会话与项目中提取已完成、未兑现与待展开的信号，按风险清障、兑现承诺、续作、推进、清债的次序提出 3–5 项建议，每项带证据来源、完成标准与对应的 firefly 入口；无信号时如实报告，不编造条目。
+
+用 `firefly --help` 查看入口，`firefly <命令> --help` 查看参数。变更 ID 是一项变更的标识，可从 `firefly list` 获取。用 `firefly new <变更ID>` 创建变更骨架。`firefly status` 和 `firefly show` 自动选中唯一活跃变更，有多个时会列出候选。Agent 已知委托的变更 ID 时显式传入。
+
+`firefly init` 初始化项目。`validate` 和 `tasks` 必须指定变更 ID 或 `all`。对已有的同名变更，使用 `firefly validate -- all` 或 `firefly tasks -- all`。同步规格和归档走 Agent 的 `firefly docs`、`firefly archive`。从子目录调用时，变更命令向上查找本地项目，也可用 `--root` 明确指定。用 `firefly spec instructions`、`templates` 或 `schemas` 查询本地规格。显式选择 `firefly spec raw <命令>` 可使用独立后端的原生语义。新项目的制品正文默认用简体中文，明确的项目语言要求优先。
 
 ### 裁决与升级
 
@@ -124,15 +146,15 @@ firefly record <子命令>        # 向交接载体追加一条经校验的记�
 firefly 通过 `firefly validate` 提供中文 OpenSpec 严格校验，用于在不修改源规格的前提下支持需求正文中的“必须、不得、禁止、应当”。它先校验中文强制词，再在临时副本中注入 `MUST` 并运行原生严格校验：
 
 ```bash
-firefly validate --root <项目根目录>
+firefly validate all --root <项目根目录>
 ```
 
 适配器同时校验主规格和活跃变更，且只支持 `spec-driven` schema；不支持中文章节或标题，必须继续使用 `## Requirements`、`### Requirement:` 和 `#### Scenario:` 等 OpenSpec 结构关键字。
 
-加 `--change <id>` 可只校验该活跃变更和对应主规格。校验在同一临时副本中完成，成功时输出注入前的输入 SHA-256。受管基线损坏时，从完整源包重新运行安装命令即可重建。记录命令使用 `flock` 串行更新同一目录中的账本。
+用 `firefly validate <变更ID>` 只校验该活跃变更和对应主规格。校验在同一临时副本中完成，成功时输出注入前的输入 SHA-256。校验同时检查变更规格：每个场景带稳定 ID `(S-数字)` 与一条指向现有记录的 `Source` 行，缺失即失败；弱化词与不可验证的断言作为警告输出。受管基线损坏时，从完整源包重新运行安装命令即可重建。记录命令使用 `flock` 串行更新同一目录中的账本。
 
 ## 运行依赖
 
 用 `firefly review <change> --panel` 启动独立评审小组。项目可在 `.firefly/models.json` 设置模型档位偏好，并在 `.firefly/playbooks/` 增补项目检查。运行 `firefly config` 校验配置，运行 `firefly doctor --upstreams` 查看上游版本和适配依据。 [项目配置](firefly/references/project-configuration.md)
 
-安装、健康检查和修复需要 Node.js 20 或更新版本。使用 OpenSpec 2.2.0 时需 Node.js 22.20.0 或更新版本。Git 用于候选与评审。OpenSpec 由用户单独安装。`firefly init` 在隔离目录运行 `openspec init --tools none`，然后导入 OpenSpec 项目配置。浏览器验收使用宿主可用的隔离浏览器工具，Mermaid 渲染使用 `mmdc`，任务扫描可选 `rg`。 [第三方声明](THIRD_PARTY_NOTICES.md)
+安装、健康检查和修复需要 Node.js 22.20 或更新版本，这是技能包自带的 OpenSpec 2.2.0 的要求。Git 用于候选与评审。OpenSpec 不需要单独安装：`firefly/vendor/openspec/` 是它的受控副本，去掉了遥测、更新检查与全部联网入口，生产依赖一并入库，来源与改造记录见其中的 `UPSTREAM.md` 与 `FIREFLY-PATCHES.md`。`firefly init` 在隔离目录运行 `openspec init --tools none`，然后导入 OpenSpec 项目配置。浏览器验收使用宿主可用的隔离浏览器工具，Mermaid 渲染使用 `mmdc`，任务扫描可选 `rg`。 [第三方声明](THIRD_PARTY_NOTICES.md)

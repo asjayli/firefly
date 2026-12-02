@@ -8,6 +8,12 @@
 +trigger: "Propose recovery; do not implement it."
 +trigger: "Implement the recovery design that passed the ready decision."
 +trigger: "Review this candidate."
+# A status question — asked whether work is all done — is answered as its
+# reverse after a reconciliation, never from memory.
++trigger: Asked whether work is all done
+# Never from memory; the next-step proposal and the query entry only list.
++trigger: It is never answered from memory or from the course of the run
++trigger: neither answers a status question
 
 # Authorization boundary. The mandate is recorded at entry; subcommands fix
 # the terminal condition and grant no unrelated effects; nothing outside the
@@ -22,11 +28,60 @@
 +mandate: A status report is not completion
 +mandate: It proposes; it does not execute
 +mandate: lists 3 to 5 items in that order, each with its evidence source and its completion standard
+# A status question is answered as its reverse, after every required condition
+# is reconciled and checked again; it grants no write and no unfinished item is
+# reclassified so that an all-words answer comes out true; a smaller target is
+# not an alternative path.
++mandate: A status question grants no write and is not an interruption
++mandate: is answered as its reverse: what is not finished, and where it is stuck
++mandate: A condition with no record behind it is not done
++mandate: is checked again before the answer
++mandate: No unfinished item is moved into a footnote, a bracket or a closing remark
++mandate: A recovery path is an alternative only when it delivers the same required outcome
+# The reconciliation behind the answer: the task list or plan it names, the
+# carriers and never the conversation, a lapsed record, and what a missing row
+# decides.
++mandate: from the request and the task list or plan it names
++mandate: from the carriers and never from the conversation
++mandate: Whatever differs has lapsed under the contract's Lapse rule: its condition is not finished
++mandate: What it then decides — `continue-work` or `reconcile-conditions` — depends on the other conditions
+# No unfinished item is reclassified, called ready, or counted with a verified one.
++mandate: none is reclassified — as planned, as within scope, as the only one left
++mandate: Unfinished and verified items are listed in one format at one level
++mandate: no answer says that everything is done, in any wording
++mandate: An unfinished item is not called ready
++mandate: when they do not fit one screen, their list is named with the range that is not finished
+# An open reading: the strictest its words allow, no write, never the widest in silence.
++mandate: the strictest of the readings its words allow
++mandate: add no requirement its words do not carry
++mandate: The strictest reading grants no write
++mandate: the widest reading is never taken in silence
++mandate: lists the condition as not finished under the strictest reading
++mandate: A condition already settled, by the user's words or by the owner's confirmation, is not read again
+# The controller writes no evidence file; an environmental blocker is a fact for
+# the owner to decide on.
++mandate: the controller writes no evidence file
++mandate: is a fact for the owner to decide on
+# A status question grants nothing: a check that writes runs only under a mandate
+# whose effects cover it.
++mandate: A check that writes runs only under a mandate whose permitted effects cover it
++mandate: under a read-only entry such a check is not rerun
++mandate: because a status question grants nothing
++mandate: the commands and their output stay in the answer
++mandate: A condition that matches no row of the scenario map has no observation row to write
 
 # Inputs: the request, the records read on resumption, the preconditions.
 +input: the specs, `tasks.md`, Git and the verification records
 +input: `firefly doctor` checks this installation
 +input: Use an isolated browser automation tool when web behavior needs observation
+# The answer is built from checked records, unticked items, and text that cannot
+# break a line.
++input: and before answering a status question
++input: write their loose objects into the object store
++input: The helper refuses text that carries a line break, a control character or a zero-width one
++input: or `continue-work` while task items remain unticked
++input: the unticked items as one `unchecked-tasks` line
++input: A `ready` or `waiting` condition on which an environmental blocker is established carries `blocker`
 
 # Outputs: the mandate recorded before dispatch, the ledger rows written as
 # they happen, and the completion conditions of a delivery summary.
@@ -35,12 +90,30 @@
 +output: A completion summary of a delivery requires `complete` from the finish gate
 +output: every observation the scenario map schedules has its row from the designated verifier on the integrated candidate
 +output: never use completion language or a final delivery format while an implementation task remains unchecked or in progress
+# The answer to a status question, and the report that follows an environmental
+# blocker: the count first, every unfinished item next, the blocker first.
++output: The count comes first, then every unfinished item
++output: A progress report written after an environmental blocker is established opens with that blocker
++output: A conclusion drawn on a sample names the sample and the population
++output: is never folded into a whole
++output: the 23 are not a closing remark
+# The status check runs before the answer; a count names what it counts; the two
+# headings the rules link to stay where they are.
++output: Run the [status check]
++output: A count names what it counts
++output: ## Answer a status question
++output: ## Continue around a blocked path
 
 # Verdict and state usage: the review entry's terminal condition, the
 # delivery's accepted end, the doctor states.
 +verdict-or-state: The terminal condition is one of the four verdicts, not a repair
 +verdict-or-state: the integrated candidate is `accepted` by independent review
 +verdict-or-state: report `OK`, `MISS` or `DRIFT`
+# Verified means usable: an artifact, a commit or a verdict reference alone
+# establishes no required outcome; waiting needs a path in flight.
++verdict-or-state: does not establish a required outcome
++verdict-or-state: finished when the result is usable, not when it exists
++verdict-or-state: with what its result will come from, while such a path is in flight
 
 # Handoffs: the four rows of the handoff table, the nine targets of the
 # route-by-condition table, the diagnosis rule, and representative skill
@@ -69,9 +142,27 @@
 +stop: the current conclusion, the missing evidence or authority, and the responsible owner
 +stop: the next effect requires new authority: external transmission, launch, destructive removal
 +stop: A repair that changes the approved behavior goes back to its owner
+# An environmental blocker is a fact for the owner: it is reported when it is
+# established, with what unlocks it, and does not wait for the recovery paths.
++stop: An environmental blocker is reported as soon as it is established
+# An environmental blocker: established by its actual output and one retry,
+# reported then, carried with the condition whatever its status, never restated.
++stop: an environmental blocker is established — a network, a permission
++stop: it is reported at once with what unlocks it
++stop: one retry shows the same cause
++stop: a progress report is written then
++stop: a status answer opens with its count line and carries the blocker's line among its unfinished items
++stop: each with its action, its consequence and who can grant it
++stop: The blocker travels with the condition as `blocker`
++stop: The blocker is not restated as a decision already taken
++stop: a reduced target is not reported as progress
++stop: a smaller target is not returned in place of the mandated one
 
 # Forbidden: the retired verdict word; retired skill names; auto-triggering.
 -: APPROVE
 -: firefly-doctor
 -: requesting-code-review
 -: auto-triggers firefly
+# Independence of the reviewer: a fresh context, never the author of the
+# candidate (mutation check: removing this sentence must fail the lint).
++mandate: must use a fresh context and must not have produced the candidate
