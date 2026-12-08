@@ -83,6 +83,35 @@ printf 'repair through registered link\n' > "$fixture/linked-references/handoff-
 cmp "$source_package/references/handoff-contract.md" "$fixture/linked-references/handoff-contract.md"
 "$bin/firefly" doctor
 
+# The commands Node runs behind those links each run, and say what they say
+# from the package's own place. A check of "is this the entry" that compared
+# Node's real path with the path as given made each exit 0 without a word —
+# which, for `open`, reads as "nothing is open".
+linked_project="$fixture/linked-project"
+mkdir -p "$linked_project/openspec/changes/x" "$linked_project/src"
+printf 'a\n' > "$linked_project/src/a.txt"
+git -C "$linked_project" init -q
+git -C "$linked_project" config user.email "test@example.com"
+git -C "$linked_project" config user.name "firefly Test"
+printf '## Why\n' > "$linked_project/openspec/changes/x/proposal.md"
+printf '## 1. A\n\n- [ ] 1.1 do\n' > "$linked_project/openspec/changes/x/tasks.md"
+git -C "$linked_project" add -A
+git -C "$linked_project" commit -qm base
+status=0
+(cd "$linked_project" && "$bin/firefly" open > "$fixture/linked-open.txt" 2>&1) || status=$?
+assert_eq 1 "$status"
+assert_contains "$fixture/linked-open.txt" 'open: changes=1 open=1'
+(cd "$linked_project" && "$bin/firefly" tasks x > "$fixture/linked-tasks.txt" 2>&1)
+assert_contains "$fixture/linked-tasks.txt" '- [ ] 1.1 do'
+(cd "$linked_project" && "$bin/firefly" config > "$fixture/linked-config.txt" 2>&1)
+assert_contains "$fixture/linked-config.txt" '"models"'
+(cd "$linked_project" && "$installed/scripts/firefly-record.sh" mandate --global --id M-1 --objective o --effects e --terminal t > /dev/null 2> "$fixture/linked-record.txt")
+assert_contains "$fixture/linked-record.txt" 'open: changes=1 open=1'
+(cd "$linked_project" && "$bin/firefly" coverage x > "$fixture/linked-coverage.txt" 2>&1) || true
+assert_not_contains "$fixture/linked-coverage.txt" 'Usage'
+test -s "$fixture/linked-coverage.txt"
+echo 'ok through symbolic links: open, tasks, config, coverage and the recorders report run'
+
 mv "$installed/references" "$fixture/saved-references-link"
 mkdir "$fixture/unmanaged"
 touch "$fixture/unmanaged/retained"

@@ -24,6 +24,8 @@ RETIRED_SKILLS=(requesting-code-review subagent-driven-development executing-pla
 # shellcheck disable=SC2088
 PLATFORM_LITERALS=('~/.claude' '~/.codex' '`Task`' spawn_agent wait_agent AskUserQuestion TodoWrite)
 ANCHOR_TAGS=(trigger mandate input output verdict-or-state handoff stop)
+# The subcommands of ## Commands that are the runtime's own, not a skill guide.
+RUNTIME_SUBCOMMANDS=' next init doctor config repair validate coverage open tasks diagram snapshot record new list show status spec '
 
 FAILURES=()
 
@@ -340,13 +342,17 @@ lint_route_coverage() {
   for name in "${dirs[@]}"; do
     [[ "${named[$name]:-}" == 1 ]] || fail firefly route-coverage "skill directory firefly-$name is not named in ## Commands"
   done
-  local runtime=' next init doctor config repair validate coverage tasks diagram snapshot record new list show status spec '
+  local runtime="$RUNTIME_SUBCOMMANDS"
   for ref in "${!named[@]}"; do
     [[ "${dirset[$ref]:-}" == 1 ]] && continue
     [[ "$runtime" == *" $ref "* ]] && continue
     fail firefly route-coverage "## Commands names 'firefly $ref' but the guide firefly-$ref does not exist"
   done
 }
+
+# The lint of the "When a check runs by itself" table is kept in its own file.
+# shellcheck source=lib-check-schedule.sh
+source "$ROOT_DIR/tests/lib-check-schedule.sh"
 
 # lint_one <skill> — lint one skill: the controller by its name, else a guide.
 lint_one() {
@@ -445,6 +451,7 @@ lint_all() {
       esac
     done
     lint_route_coverage
+    lint_check_schedule
     lint_pins_complete
     lint_self_check
   fi

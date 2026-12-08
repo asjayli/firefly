@@ -125,7 +125,14 @@ fi
 mv "$snap_repo/openspec/think/local.md" "$tmp_dir/local.md"
 
 refs_before="$(git -C "$snap_repo" for-each-ref refs/firefly/snapshots/)"
-assert_eq "$clean_snapshot" "$(cd "$snap_repo" && "$SNAPSHOT" --check "$clean_snapshot")"
+# The exit code is the answer: a worktree that is the candidate exits 0, and
+# prints the SHA alone. (The check used to print the SHA and then fail on an
+# unset variable, which a caller reading the exit code took for a mismatch.)
+status=0
+checked="$(cd "$snap_repo" && "$SNAPSHOT" --check "$clean_snapshot" 2> "$tmp_dir/check.err")" || status=$?
+assert_eq 0 "$status"
+assert_eq "$clean_snapshot" "$checked"
+assert_eq '' "$(cat "$tmp_dir/check.err")"
 assert_eq "$refs_before" "$(git -C "$snap_repo" for-each-ref refs/firefly/snapshots/)"
 
 printf 'more\n' >> "$snap_repo/a.txt"

@@ -222,13 +222,13 @@ The joint decision checks a task package for failure branches, cycles, non-repla
 7. Every row whose `Verifier` is `implementer` is a replayable mechanical check that needs no second identity, no alternative observation and no measurement to interpret.
 8. Every row's `Spec version` is the version step 1 printed.
 9. No `Allowed scope` goes beyond what the scenarios the task group serves need, the files their checks need included.
-10. No row's judging check is one that a failure of the baseline, already accepted as known-red, keeps red: the planner splits the mapping so that each row's check can pass on a correct implementation (`firefly-implement`, Preflight).
+10. No row's judging check is one that a failure of the baseline, already accepted as known-red, keeps red: the planner splits the mapping so that each row's check can pass on a correct implementation (`firefly-implement`, Preflight). The split keeps every required scenario mapped, with a judging check that tells a correct implementation from a wrong one: a required scenario taken off the map, or a check that passes whatever the implementation does, maps around the red and is no split. When no such check exists for a required scenario the red keeps red, the planner writes no mapping and returns that to the controller, who escalates to the requirement owner — to stop, or to widen the scope so that the red is removed.
 11. Every external side effect is declared in the task package, at the end of the step or the command line that has it, in the form `External effect: <effect>`: a push, a release or a data deletion for example, and what integration needs besides edits, a local commit, a merge of the task group into the target baseline or the creation of a child worktree.
 12. Under a proposal-only mandate, the return lists the writes and the side effects the task groups need, as the task package declares them, and says whether a task group needs a child worktree, a local commit or a merge into the target baseline; those three are granted only by the request's words. The delivery mandate is recorded from the request's words plus what the task package declares (`firefly-implement`).
 13. No field, command or row is left as a placeholder.
 14. No row's `Expected` rests on a file existing or on a zero exit code without the check agreed for that result; each names the check that opens, verifies or runs the result.
 
-Before the handover, run `"<skill-root>/scripts/firefly.sh" validate --root <project-root> -- <id>`. The validator as shipped reads the spec package and not `tasks.md`: the task package is judged by the list above. A failure that names this change's `tasks.md` is repaired here and the command is rerun. A failure that names anything else is returned to the controller as it is: it is not this skill's to repair.
+Before the handover, run `"<skill-root>/scripts/firefly.sh" validate --root <project-root> -- <id>`. The validator as shipped reads the spec package and not `tasks.md`: the task package is judged by the list above. `firefly record ready` reports beside the row it writes whether the two package versions are still the current ones and how many structural errors the map holds — the machine-readable part of points 1, 6, 8 and 13 — and enforces none of them. A failure that names this change's `tasks.md` is repaired here and the command is rerun. A failure that names anything else is returned to the controller as it is: it is not this skill's to repair.
 
 ### List tasks (query entry)
 
@@ -265,7 +265,8 @@ Stop and return to the controller when:
 - a required scenario has no check that could observe it, so it cannot be mapped. This goes back to the spec;
 - a cycle needs a contract (`firefly-arch`);
 - a non-replayable migration has no pre-migration sample, or none can be captured. The migration task stays not ready;
-- a task could be completed only by changing a promised behavior.
+- a task could be completed only by changing a promised behavior;
+- a required scenario the red of a baseline accepted as known-red keeps red has no judging check that tells a correct implementation from a wrong one. The planner writes no mapping around it (point 10).
 
 In the query entry, stop after reporting. When the listing fails or finds no `openspec/changes`, report that as it is; create nothing to make it succeed.
 

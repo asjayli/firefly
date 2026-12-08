@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isMain } from './main-entry.mjs';
 import { stat, within } from './bundle.mjs';
 
 export function localPath(root, file) {
@@ -9,7 +9,10 @@ export function localPath(root, file) {
   return resolved;
 }
 
-export function projectRoot(explicit) {
+// findProjectRoot <explicit> — the root of the local spec project, starting
+// from <explicit> or the working directory and walking up; null when there is
+// none. projectRoot is this with the "not found" case turned into its error.
+export function findProjectRoot(explicit) {
   let root = fs.realpathSync(explicit ?? process.cwd());
   for (;;) {
     const planning = path.join(root, 'openspec');
@@ -25,11 +28,15 @@ export function projectRoot(explicit) {
       }
     }
     const parent = path.dirname(root);
-    if (explicit !== undefined || parent === root || stat(path.join(root, '.git'))) {
-      throw new Error('未找到本地规格项目。请使用 --root 指定项目根目录，或先运行 firefly init。');
-    }
+    if (explicit !== undefined || parent === root || stat(path.join(root, '.git'))) return null;
     root = parent;
   }
+}
+
+export function projectRoot(explicit) {
+  const root = findProjectRoot(explicit);
+  if (root === null) throw new Error('未找到本地规格项目。请使用 --root 指定项目根目录，或先运行 firefly init。');
+  return root;
 }
 
 // A change directory is neither `archive` nor hidden. An active one also
@@ -50,11 +57,36 @@ export function activeChangeIds(root) {
     .some(marker => fs.existsSync(path.join(changes, id, marker))));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// unfinishedTasks <text> — the task lines of a tasks.md that are not done, in
+// file order: the OpenSpec checkbox grammar, nested and ordered items
+// included. Only x/X marks completion. A single-character Markdown link
+// (`- [x](url)`) is not a task. `firefly tasks` lists these lines and
+// `firefly open` counts them. Whitespace here is what [[:space:]] is to the
+// shell, which did the counting before — space, tab, vertical tab, form feed
+// and carriage return — and not all a Unicode \s matches.
+const SPACE = '[ \\t\\n\\v\\f\\r]';
+const ITEM = new RegExp(`^${SPACE}*(?:[-*+]|\\d+[.)])${SPACE}*\\[([^\\]]*)\\]([^\\n]*)$`);
+export function unfinishedTasks(text) {
+  const unfinished = [];
+  for (const line of text.split(/\r?\n/)) {
+    const item = ITEM.exec(line);
+    if (!item) continue;
+    const [, raw, rest] = item;
+    const marker = raw.replace(new RegExp(`${SPACE}`, 'g'), '');
+    if (marker.length > 1 || /^[xX]$/.test(marker)) continue;
+    const following = rest[0] ?? '';
+    if ((following === '(' || following === '[') && !new RegExp(`^${SPACE}+$`).test(raw)) continue;
+    unfinished.push(line);
+  }
+  return unfinished;
+}
+
+if (isMain(import.meta.url)) {
   try {
     const [mode, ...args] = process.argv.slice(2);
     if (mode === 'root') console.log(projectRoot(args[0]));
     else if (mode === 'changes') console.log(activeChangeIds(projectRoot(args[0])).join('\n'));
+    else if (mode === 'unfinished') console.log(unfinishedTasks(fs.readFileSync(args[0], 'utf8')).join('\n'));
     else if (mode === 'within') for (const file of args.slice(1)) localPath(args[0], file);
     else throw new Error('未知路径检查操作。');
   } catch (error) {

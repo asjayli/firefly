@@ -90,9 +90,94 @@ ledger="$repo/.superpowers/sdd/progress.md"
     check(2, s.verdicts.revisedWithoutAcceptance.length);
   ' "$FIREFLY_TMP_DIR/summary.json"
   echo "ok ledger-summary: --json carries the same counts as numbers"
+
+  # The recorder starts the ledger with its first table on its first line. A
+  # byte-order mark before that line changes no count.
+  if [[ "$(head -n 1 "$ledger")" != '## '* ]]; then
+    echo "FAIL: the recorder no longer starts the ledger with a table on line 1" >&2
+    exit 1
+  fi
+  "${SUMMARY[@]}" | tail -n +2 > "$FIREFLY_TMP_DIR/plain.txt"
+  printf '\xEF\xBB\xBF' | cat - "$ledger" > "$FIREFLY_TMP_DIR/ledger.with-mark"
+  "${SUMMARY[@]}" "$FIREFLY_TMP_DIR/ledger.with-mark" | tail -n +2 > "$FIREFLY_TMP_DIR/with-mark.txt"
+  if ! cmp -s "$FIREFLY_TMP_DIR/plain.txt" "$FIREFLY_TMP_DIR/with-mark.txt"; then
+    echo "FAIL: a byte-order mark before the ledger's first table changed the counts:" >&2
+    diff "$FIREFLY_TMP_DIR/plain.txt" "$FIREFLY_TMP_DIR/with-mark.txt" >&2 || true
+    exit 1
+  fi
+  echo "ok ledger-summary: a byte-order mark before the ledger's first table changes no count"
+
+  # 2. Two more changes share the ledger. c2 went through once; c3 was revised
+  #    once and never twice in a row without progress; one finish gate was
+  #    written before rows named their change.
+  for other in c2 c3; do
+    mkdir -p "$repo/openspec/changes/$other/specs" "$repo/openspec/changes/$other/evidence"
+    cp "$repo/$change/specs/spec.md" "$repo/openspec/changes/$other/specs/spec.md"
+    printf 'evidence line\n' > "$repo/openspec/changes/$other/evidence/e1.txt"
+  done
+  "$record" mandate --change c2 --id m2 --objective o --effects e --terminal t > /dev/null
+  "$record" dispatch --change c2 --package c2@ddd.444.1 --role reviewer --agent rev-e --status sent > /dev/null
+  "$record" dispatch --change c2 --package c2@ddd.444.1 --role reviewer --agent rev-e --status returned > /dev/null
+  "$record" verdict --change c2 --package c2@ddd.444.1 --reviewer rev-e --role reviewer --scenarios S-1 --verdict ACCEPT > /dev/null
+  "$record" budget --change c2 --round 1 --scenario S-1 --progress yes --implementer imp --note "round 1" > /dev/null
+  "$record" gate --change c2 --decision complete --required a --dispatches clear --condition "a:verified:e.txt" > /dev/null
+  "$record" dispatch --change c3 --package c3@eee.555.1 --role reviewer --agent rev-f --status sent > /dev/null
+  "$record" verdict --change c3 --package c3@eee.555.1 --reviewer rev-f --role reviewer --scenarios S-1 --verdict REVISE > /dev/null
+  for round in 1 2 3; do
+    progress=yes
+    [[ "$round" != 2 ]] || progress=no
+    "$record" budget --change c3 --round "$round" --scenario S-1 --progress "$progress" --implementer imp --note "round $round" > /dev/null
+  done
+  "$record" gate --change c3 --decision wait --required a --dispatches waiting --condition "a:waiting:run-1" > /dev/null
+  # A finish gate written before rows named their change: counted, not guessed.
+  sed -i '/| change: c3 |$/a | 2026-11-01T00:00:00+0000 | complete | x | x=verified (evidence: e) | no | clear | written before rows were bound |' "$ledger"
+
+  # With --change the counts are one change's own, read from the binding the
+  # recorder writes into a note and from the package identity.
+  one="$("${SUMMARY[@]}" --change c1)"
+  has "$one" 'change: c1'
+  has "$one" 'dispatches: 5 sent, 1 returned, 1 failed, 0 obsolete, 3 open; retries of a slot: 1'
+  has "$one" 'repair budget: 4 rounds, 2 with progress, 2 without; longest run without progress: 2'
+  has "$one" 'finish gates: escalate 1'
+  has "$one" 'retro signal (repeated rework): yes; packages revised: 2'
+  has "$one" 'written before rows were bound to a change: 0 repair round(s), 1 finish gate(s)'
+  has "$one" 'mandates: 0'
+  two="$("${SUMMARY[@]}" --change c2)"
+  has "$two" 'dispatches: 1 sent, 1 returned, 0 failed, 0 obsolete, 0 open; retries of a slot: 0'
+  has "$two" 'verdicts: ACCEPT 1'
+  has "$two" 'finish gates: complete 1'
+  has "$two" 'retro signal (repeated rework): no; packages revised: 0'
+  has "$two" 'mandates: 1'
+  # Revised once, and never twice in a row without progress: no signal.
+  three="$("${SUMMARY[@]}" --change c3)"
+  has "$three" 'retro signal (repeated rework): no; packages revised: 1'
+  has "$three" 'repair budget: 3 rounds, 2 with progress, 1 without; longest run without progress: 1'
+  has "$three" 'finish gates: wait 1'
+  none="$("${SUMMARY[@]}" --change c4)"
+  has "$none" 'mandates: 0'
+  has "$none" 'retro signal (repeated rework): no; packages revised: 0'
+  # Without --change every mandate of the tree is counted, as before.
+  whole="$("${SUMMARY[@]}")"
+  has "$whole" 'dispatches: 7 sent, 2 returned, 1 failed, 0 obsolete, 4 open; retries of a slot: 1'
+  has "$whole" 'retro signal (repeated rework): yes; packages revised: 3'
+  # A row written before rows were bound is named without --change too: it is
+  # in the counts there, and a retro reading 0 unbound would read none.
+  has "$whole" 'of them, written before rows were bound to a change: 0 repair round(s), 1 finish gate(s)'
+  echo "ok ledger-summary: --change counts one change's rows by their binding, and names the retro signal per change"
+
+  "${SUMMARY[@]}" --json --change c2 > "$FIREFLY_TMP_DIR/one.json"
+  "${SUMMARY[@]}" --json > "$FIREFLY_TMP_DIR/whole.json"
+  node -e '
+    const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const whole = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
+    const check = (want, got) => { if (want !== got) { console.error(`FAIL: expected ${want}, got ${got}`); process.exit(1); } };
+    check("c2", s.change); check(false, s.rework.signal); check(0, s.rework.revisedPackages);
+    check(1, s.mandates); check(0, s.unbound.budget); check(1, s.unbound.gates); check(1, s.finishGates.complete);
+    check(1, whole.unbound.gates); check(0, whole.unbound.budget);
+  ' "$FIREFLY_TMP_DIR/one.json" "$FIREFLY_TMP_DIR/whole.json"
 )
 
-# 2. A ledger that is not there, a tree that is not a repository.
+# 3. A ledger that is not there, a tree that is not a repository.
 status=0
 "${SUMMARY[@]}" "$FIREFLY_TMP_DIR/none.md" > "$FIREFLY_TMP_DIR/out" 2>&1 || status=$?
 assert_eq 2 "$status"
@@ -107,6 +192,10 @@ assert_contains "$FIREFLY_TMP_DIR/out" '不在 Git 仓库中'
 status=0
 "${SUMMARY[@]}" a.md b.md > "$FIREFLY_TMP_DIR/out" 2>&1 || status=$?
 assert_eq 2 "$status"
-echo "negative: a missing ledger, a tree outside Git and one name too many exit 2"
+status=0
+"${SUMMARY[@]}" --change > "$FIREFLY_TMP_DIR/out" 2>&1 || status=$?
+assert_eq 2 "$status"
+assert_contains "$FIREFLY_TMP_DIR/out" '--change 需要一个变更 ID'
+echo "negative: a missing ledger, a tree outside Git, one name too many and --change without an ID exit 2"
 
 echo "ledger summary test passed"

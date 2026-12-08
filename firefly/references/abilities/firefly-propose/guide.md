@@ -1,6 +1,6 @@
 ---
 name: firefly-propose
-description: Turns a requirement into an OpenSpec change whose spec records the agreed behavior as required scenarios with stable IDs and decision sources, hands the spec to firefly-tasks for planning, and takes the spec package and the task package through the joint ready decision. Use when the user names firefly propose, when firefly-think or firefly-draw hand over agreed behavior, when a repair scenario is written into the spec, or when a ready decision has to be made again. Not for an open goal, implementing, reviewing a candidate, or writing tasks.
+description: Turns a requirement into an OpenSpec change whose spec records the agreed behavior as required scenarios with stable IDs and decision sources, hands the spec to firefly-tasks for planning, and takes the spec package and the task package through the joint ready decision. Use when the user names firefly propose, when firefly-think or firefly-draw hand over agreed behavior, when a repair scenario is written into the spec, when a ready decision has to be made again, or when firefly-implement returns a known red that sits on the judging check of a required scenario and the mapping is to be split. Not for an open goal, implementing, reviewing a candidate, or writing tasks.
 license: MIT
 metadata:
   author: firefly
@@ -19,13 +19,14 @@ The controller runs this skill. The spec package is written as spec author, the 
 - **A repair scenario.** `firefly-debug` returned a trigger input with its expected result for a find-and-fix mandate, and the scenario is not in the spec yet.
 - **Ready decision, again.** A spec package or a task package changed after a ready decision, or the joint review returned one of them.
 - **A scope confirmation.** `firefly-implement` hands over a task group the planner added, a scope wider than the delivery mandate row names, or an external side effect the row does not name. The requirement owner confirms or narrows it; the minutes take the words. When the owner narrowed it, the planner then edits the task package under this skill, which changes the task package version, so the task package goes through the joint decision again; `firefly-implement` records the confirmed scope as a new mandate row before it dispatches.
+- **A mapping to split.** `firefly-implement` returns a baseline accepted as known-red on the judging check of a required scenario, found at its entry or by a `REVISE` that carries nothing else; for the second, the package identity and the stored returns come beside it. The planner splits the mapping under `firefly-tasks` (point 10 of its checks), which changes the task package, so the task package goes through the joint decision again; `firefly-implement` continues once a ready decision is in force again. Two findings end the entry without a split. No judging check of the map carries the red named: the finding did not hold against the package, and the return goes to the requester as an `ESCALATE` with the finding and the `Preflight` note beside each other, because either the finding or the acceptance of the red is wrong. The check the finding names may be red for another reason than that red: the controller has the designated verifier run it on the candidate, records the run as a dispatch of the review and the cause in the minutes, and the finding is then one of the candidate like any other — the change returns to `firefly-implement` with that stated, for its repair rounds. When the cause cannot be told apart from the red on record, the return above is made.
 
 ## When not to use
 
 - **The goal is still open.** The minutes hold no selected behavior, or the user still has to choose between behaviors with different consequences. That is `firefly-think`, and `firefly-draw` when questions cannot settle it.
 - **Only a diagram, a comparison of options or a throwaway probe is asked for.** That is `firefly-draw`.
 - **The work belongs to another skill:** writing or listing tasks (`firefly-tasks`), implementing (`firefly-implement`), reviewing a candidate (`firefly-review`), finding out why something fails (`firefly-debug`).
-- **The change already carries the decision.** The newest row of `## Ready decision` in its `tasks.md` is an `ACCEPT` whose two package versions are the current ones (step 10): propose and review nothing again. Under a mandate that continues into delivery, enter `firefly-implement`. Under a proposal-only mandate the proposal is complete: report it ready and name `firefly implement <change>` as the next command.
+- **The change already carries the decision.** The newest row of `## Ready decision` in its `tasks.md` is an `ACCEPT` whose two package versions are the current ones (step 10): propose and review nothing again. Under a mandate that continues into delivery, enter `firefly-implement`. Under a proposal-only mandate the proposal is complete: report it ready and name `firefly implement <change>` as the next command. A return that asks for a mapping to split is not stopped by this line: it is an entry of its own (When to use, "A mapping to split"), where the task package itself is what changes; the ready decision in force is about the package as it stood before that change.
 
 ## Mandate
 
@@ -176,7 +177,7 @@ Points 2 and 3 are judged on the task package, by the planner; the other points 
 4. The reviewer checks both directions:
    - **Scenario to task and observation.** Every required scenario, with each of its checks and failure branches, has a task and an observation in `## Scenario map`.
    - **Task to authorized promise.** Every task traces to a scenario whose source is `user-words` or `owner-confirmed`, and the line matches the entry it points to: a `user-words` or `owner-confirmed` line whose entry is not the user's words or the owner's confirmation counts as `agent-inference`.
-   - **The task package itself,** for failure branches, dependency cycles, non-replayable items and integrated assertions. A missing required mapping is never filled in afterwards as "tested".
+   - **The task package itself,** for failure branches, dependency cycles, non-replayable items and integrated assertions, and for a judging check that is no honest check: one that a red of the baseline accepted as known-red keeps red, or one that passes whatever the implementation does (point 10 of the `firefly-tasks` checks). A missing required mapping is never filled in afterwards as "tested".
    - **Where the judging content sits:** every criterion, measurement method and runtime signal requirement is in the spec file with its scenario or in a row of `## Scenario map`, never in `design.md` alone (step 11).
 5. A task for E3 success with no task that makes the E3 failure visible has no passing condition. Return the missing branch to the planner; the agreed goal is not rewritten.
 6. Only `ACCEPT` hands the change to `firefly-implement`, and only under a mandate that continues into delivery. The verdict takes the contract's four values:
@@ -249,6 +250,8 @@ Stop and `ESCALATE` when:
 - **No valid joint verdict can be obtained.** The dispatches failed in the way `firefly-review` describes for an infrastructure failure, up to the limit it sets. Owner: the requester.
 - **A package version cannot be obtained when step 10 needs it.** `firefly snapshot --spec <change>` or `firefly snapshot --tasks <change>` fails, for example because the change has no `specs/` directory. No version is derived by hand, so no ready decision is recorded. Owner: the requester.
 - **The next step needs an effect the mandate does not permit.** Owner: the requester.
+- **A mapping to split meets a finding that did not hold.** No judging check of the map carries the red the finding names. Nothing is planned. Owner: the requester, for whether the finding stands or the red stays accepted.
+- **A required scenario the red keeps red has no honest check.** Every judging check that could stand for it needs what the environment lacks. Nothing is mapped around it. Owner: the requirement owner, to stop or to widen the scope so that the red is removed.
 
 An `ESCALATE` carries three things: the current conclusion, the missing evidence or authority, and the responsible owner. It is a return path, not a verdict.
 

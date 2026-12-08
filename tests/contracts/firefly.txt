@@ -11,9 +11,14 @@
 # A status question — asked whether work is all done — is answered as its
 # reverse after a reconciliation, never from memory.
 +trigger: Asked whether work is all done
-# Never from memory; the next-step proposal and the query entry only list.
+# Never from memory; the next-step proposal, the open listing and the query
+# entry only list.
 +trigger: It is never answered from memory or from the course of the run
-+trigger: neither answers a status question
++trigger: none of them answers a status question
+# A request to continue needs no firefly word while the records hold a mandate;
+# a request with neither is not an entry.
++trigger: a request to continue resumes the open mandate by its id
++trigger: The request neither names firefly nor asks to continue or take over work
 
 # Authorization boundary. The mandate is recorded at entry; subcommands fix
 # the terminal condition and grant no unrelated effects; nothing outside the
@@ -72,8 +77,11 @@
 
 # Inputs: the request, the records read on resumption, the preconditions.
 +input: the specs, `tasks.md`, Git and the verification records
++input: Resuming starts with the state `firefly context` rebuilds
++input: A result that lives outside the project no command lists
 +input: `firefly doctor` checks this installation
 +input: Use an isolated browser automation tool when web behavior needs observation
++input: `firefly open` lists what these records hold open and lapsed, each with its id
 # The answer is built from checked records, unticked items, and text that cannot
 # break a line.
 +input: and before answering a status question
@@ -90,6 +98,42 @@
 +output: A completion summary of a delivery requires `complete` from the finish gate
 +output: every observation the scenario map schedules has its row from the designated verifier on the integrated candidate
 +output: never use completion language or a final delivery format while an implementation task remains unchecked or in progress
+# A progress report carries the resumption keys and one line of what is open,
+# read from the records; the gate of a mandate without a change is on record.
++output: the mandate id with the entry that resumes it
++output: one line of counts from `firefly open --brief`
++output: no check is rerun for a progress report
++output: `record gate --global --id <mandate id>` in place of `--change <id>`
+# A correction by the user of how the work is done is on record when it is
+# heard: in the minutes, in the user's words, and nowhere else.
++output: corrections by the user of how the work is done
++output: is recorded in the minutes, in the user's words, when it is heard and before the work continues
+# A gate row and a budget row name their mandate; the reconciliation lines of
+# the recorder and of the snapshot change no exit code.
++output: which the recorder opens with `change: <id>` or `mandate: <id>`
++output: A line changes no exit code and no standard output
++output: names on standard error the changes whose latest observation or verdict cites another candidate
+
+# The reconciliation of a mandate leaves out what is being recorded. A reading
+# is exact about what it compared and what it could not, and a mandate recorded
+# in the second of its gate is read as reopened.
++output: the change or the mandate being recorded left out
++output: which leaves a snapshot ref under `refs/firefly/snapshots/`
++output: for a gate row and with `change: <id>` for a budget row
++output: with `--change` no `--id` is given
++output: the standards sources the brief names being compared by no command
++output: no mandate row was recorded in that gate's second or after it
++output: each change that came back more than once without a retro on record, delivered or not
++output: 2 on an invalid call or a project that cannot be read
+# The command list writes each form of the snapshot command in full: the
+# comparison is not an option of `worktree`.
++output: `firefly snapshot --check <candidate-sha>`
++output: exit 0 when they are the same, exit 2 when they differ
+# An activated rule reaches the briefs of the mandate it concerns, and is answered at completion.
++mandate: Before a skill is entered, the controller reads each rule whose Scope falls on that skill's guide
++mandate: the five fields of a rule are on its `recorded <id>` row
++output: the controller appends its `withdrawn <id>` row as it carries out a `complete` or `escalate` decision
++output: whether this mandate's work was of the rule's Scope and tested it
 # The answer to a status question, and the report that follows an environmental
 # blocker: the count first, every unfinished item next, the blocker first.
 +output: The count comes first, then every unfinished item
@@ -142,6 +186,10 @@
 +stop: the current conclusion, the missing evidence or authority, and the responsible owner
 +stop: the next effect requires new authority: external transmission, launch, destructive removal
 +stop: A repair that changes the approved behavior goes back to its owner
+# On resumption the worktree is compared with the recorded candidate; a
+# dispatch, a snapshot ref and a tick are not a record of one.
++stop: a dispatch that has returned does not make the worktree its return
++stop: neither does a snapshot ref or a tick
 # An environmental blocker is a fact for the owner: it is reported when it is
 # established, with what unlocks it, and does not wait for the recovery paths.
 +stop: An environmental blocker is reported as soon as it is established
@@ -166,3 +214,17 @@
 # Independence of the reviewer: a fresh context, never the author of the
 # candidate (mutation check: removing this sentence must fail the lint).
 +mandate: must use a fresh context and must not have produced the candidate
+
+# A retro may also be entered by a correction of how the work was done; the
+# table of checks that run by themselves is what a step reads before relying
+# on one; a correction recorded in a new minutes file is reached from the
+# mandate.
++trigger: or a correction by the user of how the work was done, and locate the cause at one layer
++trigger: A check not in the third table has nothing that makes it run
++output: a second `Minutes: <path>` line below the first then names that file
+
+# The finish gate reads the activated rules; the checks left to the user are
+# each a commission of their own.
++output: Its `withdrawn <id>` row is appended with what was observed when a `complete` or `escalate` decision is carried out
++trigger: by the procedure: the finish gate reads `## Retro rules` before it decides
++trigger: by the user, because each endpoint is its own commission

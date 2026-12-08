@@ -71,11 +71,11 @@ export function verifyBundle(root, entrypoint = 'SKILL.md') {
   requireFile(path.join(root, ...backendEntry));
   requireFile(path.join(root, 'vendor', 'openspec', 'LICENSE'));
   requireFile(path.join(root, 'vendor', 'openspec', 'UPSTREAM.md'));
-  for (const script of ['record-markdown.sh', 'record-ledger.sh', 'record-usage.sh', 'ledger-keep.sh']) {
+  for (const script of ['record-markdown.sh', 'record-ledger.sh', 'record-report.sh', 'record-usage.sh', 'ledger-keep.sh']) {
     requireFile(path.join(root, 'scripts', script));
   }
   for (const script of scripts) requireFile(path.join(root, 'scripts', script), true);
-  for (const script of ['manage.mjs', 'bundle.mjs', 'continuation.mjs', 'project-config.mjs', 'project-paths.mjs', 'spec-commands.mjs', 'openspec-env.mjs', 'upstream-check.mjs', 'ledger-summary.mjs', 'coverage.mjs', 'validate-openspec-cn.mjs']) {
+  for (const script of ['manage.mjs', 'bundle.mjs', 'main-entry.mjs', 'continuation.mjs', 'project-config.mjs', 'project-paths.mjs', 'spec-commands.mjs', 'openspec-env.mjs', 'upstream-check.mjs', 'ledger-summary.mjs', 'coverage.mjs', 'markdown.mjs', 'lapse.mjs', 'open.mjs', 'validate-openspec-cn.mjs']) {
     requireFile(path.join(root, 'scripts', script));
   }
   for (const directory of directories) {

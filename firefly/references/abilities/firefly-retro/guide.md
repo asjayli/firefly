@@ -1,6 +1,6 @@
 ---
 name: firefly-retro
-description: Use when the user names firefly retro to review an actual failure or repeated rework on a delivered change — record what happened as contemporary facts first, locate the cause at one layer (product code, environment or review instructions), and return improvement proposals for approval, the activation of a rule being a separate approval. Not for a delivery that went smoothly with no repeated rework, and not for an incident whose cause already has an agreed conclusion and is covered by an existing rule.
+description: Use when the user names firefly retro to review an actual failure, repeated rework on a delivered change, or a correction by the user of how the work was done — record what happened as contemporary facts first, locate the cause at one layer (product code, environment or review instructions), and return improvement proposals for approval, the activation of a rule being a separate approval. Not for a delivery that went smoothly with no repeated rework and no correction, and not for an incident whose cause already has an agreed conclusion and is covered by an existing rule.
 license: MIT
 metadata:
   author: firefly
@@ -10,17 +10,18 @@ metadata:
 
 # firefly Retro
 
-A retro starts from a failure that already happened, or from repeated rework — never from a wish to codify practice. It records the event's contemporary facts, locates the cause at one layer, chooses the smallest intervention that removes that cause, and tests the choice on subsequent comparable work. The retro approves improvement proposals; activating a rule is a separate approval, and once a rule is in force its version and rollback basis stay on record. The shared rules — mandate, carriers, recording, verdicts — are in `<skill-root>/references/handoff-contract.md`; they are referenced here and restated nowhere. The form of the retro record and the attribution of disputed causes are in `references/retro-record.md`; the form of a rule candidate and its `## Retro rules` rows in `references/rule-candidate.md`; the shadow-score and the held-out assessment in `references/shadow-assessment.md`.
+A retro starts from a failure that already happened, from repeated rework, or from a correction by the user of how the work was done — never from a wish to codify practice. It records the event's contemporary facts, locates the cause at one layer, chooses the smallest intervention that removes that cause, and tests the choice on subsequent comparable work. The retro approves improvement proposals; activating a rule is a separate approval, and once a rule is in force its version and rollback basis stay on record. The shared rules — mandate, carriers, recording, verdicts — are in `<skill-root>/references/handoff-contract.md`; they are referenced here and restated nowhere. The form of the retro record and the attribution of disputed causes are in `references/retro-record.md`; the form of a rule candidate and its `## Retro rules` rows in `references/rule-candidate.md`; the shadow-score and the held-out assessment in `references/shadow-assessment.md`.
 
 ## When to use
 
-- **Named.** The user names `firefly retro` after a failure or repeated rework on a delivered change: an acceptance that turned out wrong, a repair that came back more than once. The mandate record must cover this skill's writes — the change's `retro.md` and the `## Retro rules` rows this skill produces.
-- **Entry condition.** An actual failure or repeated rework has happened. The retro works from that event's contemporary input, decision, tool result and actual consequence, taken from the change's records — not from a general wish to produce rules.
+- **Named.** The user names `firefly retro` after a failure or repeated rework on a delivered change, or after the user corrected how the work on a change was done: an acceptance that turned out wrong, a repair that came back more than once, a step taken, reported or ordered in a way the user set right. The mandate record must cover this skill's writes — the change's `retro.md` and the `## Retro rules` rows this skill produces.
+- **Entry condition.** An actual failure, repeated rework, or a correction by the user of how the work was done has happened. The retro works from that event's contemporary input, decision, tool result and actual consequence, taken from the change's records and from the minutes where a correction is recorded (contract, Write on produce) — not from a general wish to produce rules. That the condition holds is reported where it is seen: `firefly open` names a change that came back more than once while its `retro.md` is not written, and `firefly record gate` says the same beside a finish-gate row. Naming the retro stays with the user.
 
 ## When not to use
 
 - **A delivery that went smoothly, with no repeated rework.** Routine success need not create a standing rule; no retro record is written for it.
 - **An incident whose cause already has an agreed conclusion and is covered by an existing rule.** The existing conclusion is cited, not reopened.
+- **A correction on work without a change of its own.** `retro.md` is a change's record. A correction heard on an investigation, a read-only review or a readiness assessment is recorded in the minutes and applied by the successor (contract, Write on produce); no retro is taken for it and no rule is made from it alone.
 
 ## Mandate
 
@@ -31,7 +32,7 @@ A retro starts from a failure that already happened, or from repeated rework —
 **Permitted effects.**
 
 - Write `openspec/changes/<id>/retro.md` for the named change: the contemporary facts of the event separated from the later inferences, scoped and redacted, with the layer decision and the shadow records (`references/retro-record.md`).
-- Append to `## Retro rules` in `.superpowers/sdd/progress.md` the rows of the candidates this skill produced — and only those: their five fields, their version, and after the separate activation approval the rollback basis. The section is appended by hand — the recorder has no subcommand for it — and never rewritten.
+- Append to `## Retro rules` in `.superpowers/sdd/progress.md` the rows of the candidates this skill produced — and only those: each a row that opens `recorded <id>` and carries the five fields, the results that support it and its version (`references/rule-candidate.md`). The section is appended by hand — the recorder has no subcommand for it — and never rewritten.
 - Read the named change's records; for recurring incidents with disputed causes, read only within the evidence scope the responsible owner defines.
 
 **Not granted.**
@@ -59,7 +60,7 @@ A retro starts from a failure that already happened, or from repeated rework —
 
 ### 2. Record the facts before the inferences
 
-1. Count the ledger before reading it. From the project, run `node "<skill-root>/scripts/ledger-summary.mjs"` (`--json` for numbers a script reads): the mandates, the dispatches with their retries and the ones still open, the verdicts by package and the packages revised without any acceptance, the repair rounds and how many made no progress, and the finish gates. The ledger is one per working tree, so the counts cover every mandate the tree carried; they are written into the retro record with that said, as a contemporary fact. A ledger that was lost is itself a fact of the event.
+1. Count the ledger before reading it. From the project, run `node "<skill-root>/scripts/ledger-summary.mjs"` (`--json` for numbers a script reads): the mandates, the dispatches with their retries and the ones still open, the verdicts by package and the packages revised without any acceptance, the repair rounds and how many made no progress, and the finish gates. The ledger is one per working tree, so the counts cover every mandate the tree carried; they are written into the retro record with that said, as a contemporary fact. A ledger that was lost is itself a fact of the event. With `--change <id>` the counts are one change's own — dispatches and verdicts by their package identity, repair rounds and finish gates by the binding the recorder writes into their note — and every summary states the retro signal: two packages or more revised, or two repair rounds in a row without progress.
 2. From the change's records, write the event's contemporary facts next: the input, the decision, the tool result and the actual consequence. The later inferences follow in a part of their own, each marked as inference, so a reader can tell which is which. The form is in `references/retro-record.md`.
 3. Extract only the material related to this change, redacted: credentials, report contents and raw sensitive output never enter the record. An entire transcript is not a learning asset.
 4. Written by this skill, to `openspec/changes/<id>/retro.md`, as the facts are established — before any proposal is chosen.
@@ -79,7 +80,7 @@ A retro starts from a failure that already happened, or from repeated rework —
 ### 4. Choose the smallest intervention that removes the cause
 
 1. Among the interventions that pass the counterfactual, choose the smallest one that removes the cause.
-2. The choice is tested on the next comparable work of the same kind; a retro does not declare its own choice proven.
+2. The choice is tested on the next comparable work of the same kind; a retro does not declare its own choice proven. That work records the test where it ends: the completion summary of a mandate answers, for each activated rule, whether work under its Scope tested it (the controller's `## Outputs`), and a retro of a later event reads those answers first.
 
 ### 5. State the candidate's five fields
 
@@ -106,8 +107,8 @@ A retro starts from a failure that already happened, or from repeated rework —
 
 ### 8. Approve the proposals; activation is a separate approval
 
-1. The proposals return to the requester. A candidate the requester approves is recorded under `## Retro rules` in `.superpowers/sdd/progress.md` — written by this skill, appended by hand: the candidate id, the five fields, the shadow and held-out results, and its version, from v1.
-2. Activation is a separate approval; the retro records the proposal and stops. Once separately approved and in force, the version and the rollback basis stay in `## Retro rules`; withdrawal appends a row citing the withdrawal condition as observed, and edits no earlier row (`references/rule-candidate.md`).
+1. The proposals return to the requester. A candidate the requester approves is recorded under `## Retro rules` in `.superpowers/sdd/progress.md` — written by this skill, appended by hand: a row that opens `recorded <id>` and carries the five fields, the shadow and held-out results, and its version, from v1.
+2. Activation is a separate approval; the retro records the proposal and stops. Once separately approved and in force, the version and the rollback basis stay in `## Retro rules`; withdrawal appends a row that opens `withdrawn <id>` and cites the withdrawal condition as observed, and edits no earlier row (`references/rule-candidate.md`). The controller appends that row at a finish gate where the condition is observed (the entry's Activated rules).
 
 ### 9. Disputed causes in recurring incidents
 

@@ -48,7 +48,9 @@ groups that the brief cannot know. The controller's resolution of an ambiguity n
 in the brief. Every failure the Preflight section recorded as an existing failure of
 the baseline, each with the task group that fixes it, or none. The checks to keep
 passing: the checks of required scenarios that passed on the candidate this dispatch
-starts from, or none.]
+starts from, or none. The rules a retro activated whose Scope falls on this task
+group's work, each by its id and its `recorded` row from the progress record, or
+none.]
 
 ## Before you begin
 

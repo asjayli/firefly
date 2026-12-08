@@ -29,6 +29,7 @@ You are the independent reviewer of one review package. You did not produce the 
 - Observation record: [VERIFICATION_MD]
 - Evidence, each with the role that owns it: [EVIDENCE_POINTERS]
 - Findings of the `REVISE` the previous candidate received, to check one by one: [PRIOR_FINDINGS]
+- Rules a retro activated that this review applies, each with its `recorded` row from the progress record: [RULES], or none
 - Your role and your name are given in the dispatch message, not in this brief.
 
 The mandate says what the controller may do with your return: arrange a repair under a delivery, or return the findings unchanged. It grants you nothing.
@@ -214,6 +215,7 @@ Do not send this section.
 | `[VERIFICATION_MD]` | `openspec/changes/<id>/verification.md` |
 | `[EVIDENCE_POINTERS]` | The evidence locations under `openspec/changes/<id>/evidence/<snapshot12>/`, each with the role that owns it |
 | `[PRIOR_FINDINGS]` | Each finding of the `REVISE` the previous candidate received, with the path of its stored return; `none` for a candidate that follows no `REVISE` |
+| `[RULES]` | The `recorded <id>` rows of `## Retro rules` in the progress record whose Scope falls on the guide this review applies, or `none` |
 | `[SIMPLIFICATION_REFERENCE_PATH]` | The absolute path of `simplification.md`, beside `../guide.md` |
 | `[MODULE_PATHS]`, `[CONSUMERS]`, `[INVARIANTS]` | The named module, its consumers and its invariants, read from the mandate record and the spec |
 

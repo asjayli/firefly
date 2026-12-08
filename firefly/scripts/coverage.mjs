@@ -30,7 +30,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './main-entry.mjs';
 import { parseArgs } from 'node:util';
+import { cells, table } from './markdown.mjs';
 import { activeChangeIds, localPath, projectRoot } from './project-paths.mjs';
 
 const SNAPSHOT = fileURLToPath(new URL('./firefly-snapshot.sh', import.meta.url));
@@ -50,39 +52,6 @@ STALE（只在旧候选或旧规格版本上观察过）。结构错误以 E 开
 退出码：0 无错误且每行都是 pass；1 有错误或任一行不是 pass；2 用法或环境错误。
 示例：firefly coverage export（export 是示例变更 ID）`;
 
-// cells <line> — the cells of one table row: split on the pipes that separate
-// cells, trimmed, `\|` restored and a pair of wrapping backticks removed.
-function cells(line) {
-  return line.replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/)
-    .map(cell => cell.trim().replace(/\\\|/g, '|').replace(/^`([^`]*)`$/, '$1'));
-}
-
-// table <text> <heading> — the first table under the section <heading> as
-// { columns, rows }, each row an object keyed by the header's column names;
-// null when the section or its table is absent.
-function table(text, heading) {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  const start = lines.findIndex(line => new RegExp(`^##\\s+${heading}\\s*$`, 'i').test(line));
-  if (start < 0) return null;
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^##\s/.test(line)) break;
-    body.push(line);
-  }
-  const head = body.findIndex(line => line.startsWith('|'));
-  if (head < 0) return null;
-  const columns = cells(body[head]);
-  const rows = [];
-  for (const line of body.slice(head + 1)) {
-    if (!line.trim() && rows.length) continue;
-    if (!line.startsWith('|')) break;
-    const cell = cells(line);
-    if (cell.every(part => /^:?-+:?$/.test(part))) continue;
-    rows.push(Object.fromEntries(columns.map((name, index) => [name, cell[index] ?? ''])));
-  }
-  return { columns, rows };
-}
-
 // filled <columns> <rows> — the rows with every column of the list present:
 // a table whose header lacks one is read, and its lack reported, not crashed on.
 const filled = (columns, rows) => rows.map(row =>
@@ -93,8 +62,9 @@ const scenarioId = cell => /\bS-\d+\b/.exec(cell)?.[0] ?? '';
 // A Check cell without its `non-replayable` marker.
 const checkName = cell => cell.replace(/\s+non-replayable\s*$/i, '').trim();
 // A spec version without the `spec:` the recorder writes before it and the
-// `wt:` that marks uncommitted files: versions are compared without them.
-const version = cell => cell.trim().replace(/^(?:spec:)?(?:wt:)?/, '');
+// `wt:` that marks uncommitted files: versions are compared without them. A
+// cell a table does not hold reads as no version, which equals none.
+export const version = cell => String(cell ?? '').trim().replace(/^(?:spec:)?(?:wt:)?/, '');
 const role = observer => /^[a-z]+:/.exec(observer)?.[0].slice(0, -1) ?? '';
 const key = (scenario, check) => `${scenario || '(no S-id)'} / ${check || '(no check)'}`;
 const short = sha => sha.slice(0, 12);
@@ -131,8 +101,8 @@ function specFiles(directory) {
 function entry(project, file) {
   return fs.existsSync(file) ? localPath(project, file) : '';
 }
-const read = (project, file) => fs.readFileSync(entry(project, file), 'utf8');
-const isFile = (project, file) => Boolean(entry(project, file)) && fs.statSync(entry(project, file)).isFile();
+export const read = (project, file) => fs.readFileSync(entry(project, file), 'utf8');
+export const isFile = (project, file) => Boolean(entry(project, file)) && fs.statSync(entry(project, file)).isFile();
 const isDirectory = (project, file) => Boolean(entry(project, file)) && fs.statSync(entry(project, file)).isDirectory();
 
 // scenarioIds <project> <specs directory> — the S-id of every `#### Scenario:`
@@ -149,9 +119,13 @@ function scenarioIds(project, directory) {
 }
 
 // snapshot <project> <args> <what> — the one line firefly-snapshot.sh prints,
-// or an error that names what could not be taken.
-function snapshot(project, args, what) {
-  const result = spawnSync('bash', [SNAPSHOT, ...args], { cwd: project, encoding: 'utf8' });
+// or an error that names what could not be taken. A worktree snapshot taken
+// here is one step of a command that reports the same comparison in its own
+// lines (stale rows, stale items): the lines the snapshot would print beside
+// itself are turned off, since they would go where nobody reads them.
+export function snapshot(project, args, what) {
+  const env = args[0] === 'worktree' ? { ...process.env, FIREFLY_SNAPSHOT_HOOK: 'off' } : process.env;
+  const result = spawnSync('bash', [SNAPSHOT, ...args], { cwd: project, encoding: 'utf8', env });
   if (result.error) throw new Error(`取不到${what}：无法运行 firefly-snapshot.sh（${result.error.message}）`);
   if (result.status !== 0) throw new Error(`取不到${what}：${(result.stderr || result.stdout).trim()}`);
   return result.stdout.trim();
@@ -294,6 +268,68 @@ function options(args) {
   }
 }
 
+// changeFiles <project> <change id> — the change's tasks.md and specs
+// directory, each refused when the change does not carry it.
+function changeFiles(project, id) {
+  const tasksFile = path.join(project, 'openspec', 'changes', id, 'tasks.md');
+  const specsDir = path.join(project, 'openspec', 'changes', id, 'specs');
+  if (!isFile(project, tasksFile)) throw new Error(`变更 ${id} 缺少 tasks.md：${path.relative(project, tasksFile)}`);
+  if (!isDirectory(project, specsDir)) throw new Error(`变更 ${id} 缺少 specs 目录：${path.relative(project, specsDir)}`);
+  return { tasksFile, specsDir };
+}
+
+// structural <project> <change id> <tasks.md> <spec> — E1..E7 and W1 of the
+// scenario map as it reads now.
+function structural(project, id, tasks, spec) {
+  const specsDir = path.join(project, 'openspec', 'changes', id, 'specs');
+  const found = table(tasks, 'Scenario map');
+  const map = found && { columns: found.columns, rows: filled(MAP_COLUMNS, found.rows) };
+  return inspect(map, scenarioIds(project, specsDir), taskGroups(tasks), spec);
+}
+
+// structure <project> <change id> — the structural findings of the change's
+// scenario map alone, against the current spec version: what a task package
+// can be checked by before any observation exists.
+export function structure(project, id) {
+  const { tasksFile } = changeFiles(project, id);
+  const spec = version(snapshot(project, ['--spec', id], '规格版本'));
+  return { spec, ...structural(project, id, read(project, tasksFile), spec) };
+}
+
+// assess <project> <change id> [candidate] — the report of one change: the
+// structural findings, one result per row of its scenario map and the
+// summary. <candidate> is the worktree snapshot when the caller already has
+// it; it is taken otherwise.
+export function assess(project, id, candidate) {
+  const { tasksFile, specsDir } = changeFiles(project, id);
+  const tree = candidate ?? snapshot(project, ['worktree'], '当前候选');
+  if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(tree)) throw new Error(`取不到当前候选：firefly-snapshot.sh 输出 ${tree}`);
+  const printed = snapshot(project, ['--spec', id], '规格版本');
+  const spec = version(printed);
+  if (!/^[0-9a-f]{12}$/.test(spec)) throw new Error(`取不到规格版本：firefly-snapshot.sh 输出 ${printed}`);
+
+  const tasks = read(project, tasksFile);
+  const verification = path.join(project, 'openspec', 'changes', id, 'verification.md');
+  const recorded = isFile(project, verification) ? table(read(project, verification), 'Observations')?.rows ?? [] : [];
+  const found = table(tasks, 'Scenario map');
+  const map = found && { columns: found.columns, rows: filled(MAP_COLUMNS, found.rows) };
+  const { errors, warnings: structuralWarnings } = structural(project, id, tasks, spec);
+  const covered = cover(map?.rows ?? [], filled(OBSERVATION_COLUMNS, recorded), tree, spec);
+  const warnings = [...structuralWarnings, ...covered.warnings];
+  const rows = covered.rows;
+  // A status outside the four of the contract counts as unverified.
+  const counted = status => (STATUSES.concat(['missing', 'stale']).includes(status) ? status : 'unverified');
+  const tally = status => rows.filter(row => counted(row.status) === status).length;
+  return {
+    change: id, candidate: tree, spec, errors, warnings, rows,
+    summary: {
+      rows: rows.length, pass: tally('pass'), fail: tally('fail'), unverified: tally('unverified'),
+      'not-applicable': tally('not-applicable'), missing: tally('missing'), stale: tally('stale'),
+      errors: errors.length, warnings: warnings.length,
+    },
+  };
+}
+
 function main() {
   const { values, positionals } = options(process.argv.slice(2));
   if (values.help) {
@@ -306,46 +342,16 @@ function main() {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || id === 'archive') throw new Error(`变更 ID 无效：${id}`);
   const project = projectRoot(values.root);
   if (!activeChangeIds(project).includes(id)) throw new Error(`未找到活跃变更：${id}`);
-  const change = path.join(project, 'openspec', 'changes', id);
-  const tasksFile = path.join(change, 'tasks.md');
-  const specsDir = path.join(change, 'specs');
-  if (!isFile(project, tasksFile)) throw new Error(`变更 ${id} 缺少 tasks.md：${path.relative(project, tasksFile)}`);
-  if (!isDirectory(project, specsDir)) throw new Error(`变更 ${id} 缺少 specs 目录：${path.relative(project, specsDir)}`);
-
-  const candidate = snapshot(project, ['worktree'], '当前候选');
-  if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(candidate)) throw new Error(`取不到当前候选：firefly-snapshot.sh 输出 ${candidate}`);
-  const printed = snapshot(project, ['--spec', id], '规格版本');
-  const spec = version(printed);
-  if (!/^[0-9a-f]{12}$/.test(spec)) throw new Error(`取不到规格版本：firefly-snapshot.sh 输出 ${printed}`);
-
-  const tasks = read(project, tasksFile);
-  const verification = path.join(change, 'verification.md');
-  const recorded = isFile(project, verification) ? table(read(project, verification), 'Observations')?.rows ?? [] : [];
-  const found = table(tasks, 'Scenario map');
-  const map = found && { columns: found.columns, rows: filled(MAP_COLUMNS, found.rows) };
-  const structural = inspect(map, scenarioIds(project, specsDir), taskGroups(tasks), spec);
-  const covered = cover(map?.rows ?? [], filled(OBSERVATION_COLUMNS, recorded), candidate, spec);
-  const errors = structural.errors;
-  const warnings = [...structural.warnings, ...covered.warnings];
-  const rows = covered.rows;
-  // A status outside the four of the contract counts as unverified.
-  const counted = status => (STATUSES.concat(['missing', 'stale']).includes(status) ? status : 'unverified');
-  const tally = status => rows.filter(row => counted(row.status) === status).length;
-  const report = {
-    change: id, candidate, spec, errors, warnings, rows,
-    summary: {
-      rows: rows.length, pass: tally('pass'), fail: tally('fail'), unverified: tally('unverified'),
-      'not-applicable': tally('not-applicable'), missing: tally('missing'), stale: tally('stale'),
-      errors: errors.length, warnings: warnings.length,
-    },
-  };
+  const report = assess(project, id);
   console.log(values.json ? JSON.stringify(report, null, 2) : render(report));
-  return errors.length || rows.some(row => row.status !== 'pass') ? 1 : 0;
+  return report.errors.length || report.rows.some(row => row.status !== 'pass') ? 1 : 0;
 }
 
-try {
-  process.exitCode = main();
-} catch (error) {
-  console.error(`firefly coverage: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 2;
+if (isMain(import.meta.url)) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    console.error(`firefly coverage: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 2;
+  }
 }

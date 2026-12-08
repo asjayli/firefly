@@ -20,6 +20,10 @@
 +handoff: not continued into `firefly-implement`
 +stop: no recorded mandate covers its writes
 +stop: No distinguishing feedback can be obtained
+# The probes are removed before an escalation too, not only at a closeout;
+# items 1 and 2 above run first.
++stop: Before an `ESCALATE` as well
++stop: items 1 and 2 above run first
 -: APPROVE
 -: executing-plans
 -: accepts its own repair

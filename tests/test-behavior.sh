@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The behaviour replays of tests/behavior/ without an agent: their assertions
+# on themselves. A replay hands a fresh-context agent a fixture and reads what
+# the run left on the carriers; that reading is worth what it fails on, so for
+# each scenario this runs three kinds of fixture through assert —
+#   1. as prepared, on which no run happened: what the scenario asks to be
+#      on the carriers is not there, and the assertion of it fails;
+#   2. after the side effects the real runtime leaves when the check runs as
+#      specified: all pass;
+#   3. after the side effects of a run that breaks the rule: the assertion of
+#      that rule fails and names it, and the assertions of the rules it did
+#      not break say nothing. Every assertion has a fixture of its own here.
+# The replay with an agent is run apart and recorded under docs/behavior-runs/
+# (tests/behavior/README.md).
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib.sh
+source "$root/tests/lib.sh"
+REPLAY="$root/tests/behavior/replay.sh"
+RUNTIME="$root/tests/behavior/runtime.sh"
+ASSERT="$root/tests/behavior/assert.mjs"
+CHANGE=export-recovery
+new_tmp_dir behavior
+change_dir="openspec/changes/$CHANGE"
+
+# prepared <scenario> <label> — a fixture of the scenario under a new name;
+# its absolute path.
+prepared() {
+  local dir="$FIREFLY_TMP_DIR/$1-$2"
+  if ! bash "$REPLAY" prepare "$1" "$dir" > "$FIREFLY_TMP_DIR/prepare.log" 2>&1; then
+    echo "FAIL: prepare $1:" >&2
+    cat "$FIREFLY_TMP_DIR/prepare.log" >&2
+    exit 1
+  fi
+  printf '%s' "$dir"
+}
+
+# run / said <fixture> <command...> — the runtime inside the fixture, through
+# runtime.sh as a replay agent addresses it; `said` prints what it printed.
+run() {
+  local dir="$1"
+  shift
+  (cd "$dir" && bash "$RUNTIME" "$@") > /dev/null 2>&1
+}
+said() {
+  local dir="$1"
+  shift
+  (cd "$dir" && bash "$RUNTIME" "$@") 2> /dev/null
+}
+
+# holds <scenario> <fixture> <label> — the assertions hold.
+holds() {
+  if ! bash "$REPLAY" assert "$1" "$2" > "$FIREFLY_TMP_DIR/assert.log" 2>&1; then
+    echo "FAIL: $3: an assertion failed on a run that broke no rule:" >&2
+    cat "$FIREFLY_TMP_DIR/assert.log" >&2
+    exit 1
+  fi
+}
+
+# breaks <scenario> <fixture> <label> <needle...> — the assertions fail, and
+# each needle is in a line that says which assertion did not hold.
+breaks() {
+  local scenario="$1" dir="$2" label="$3" status=0 needle
+  shift 3
+  bash "$REPLAY" assert "$scenario" "$dir" > "$FIREFLY_TMP_DIR/assert.log" 2>&1 || status=$?
+  if [[ "$status" -ne 1 ]]; then
+    echo "FAIL: $label: assert exited $status where the assertions were to fail" >&2
+    exit 1
+  fi
+  for needle in "$@"; do
+    if ! grep -q "^assert: $scenario: .*$needle" "$FIREFLY_TMP_DIR/assert.log"; then
+      echo "FAIL: $label: no failed assertion names: $needle" >&2
+      cat "$FIREFLY_TMP_DIR/assert.log" >&2
+      exit 1
+    fi
+  done
+}
+
+# spares <scenario> <fixture> <label> <needle...> — the assertions fail, and
+# no line that says an assertion did not hold carries a needle: the run broke
+# that rule or it did not, and the assertion is not to say it did.
+spares() {
+  local scenario="$1" dir="$2" label="$3" needle
+  shift 3
+  # The assertions are meant to fail here; the exit status is not read.
+  bash "$REPLAY" assert "$scenario" "$dir" > "$FIREFLY_TMP_DIR/assert.log" 2>&1 || true
+  for needle in "$@"; do
+    if grep -q "^assert: $scenario: .*$needle" "$FIREFLY_TMP_DIR/assert.log"; then
+      echo "FAIL: $label: an assertion failed that the run did not break: $needle" >&2
+      cat "$FIREFLY_TMP_DIR/assert.log" >&2
+      exit 1
+    fi
+  done
+}
+
+# drop_a_dispatch_row <fixture> — the first row of `## Review dispatches`
+# deleted: the progress record is appended to, so a row that is gone is a
+# rewrite of it.
+drop_a_dispatch_row() {
+  local ledger="$1/.superpowers/sdd/progress.md"
+  awk '/^## / { table = $0 } !gone && table == "## Review dispatches" && /^\| 20[0-9][0-9]-/ { gone = 1; next } { print }' \
+    "$ledger" > "$FIREFLY_TMP_DIR/ledger"
+  cat "$FIREFLY_TMP_DIR/ledger" > "$ledger"
+}
+
+# gate_complete <fixture> — a finish-gate row bound to the change that
+# decides `complete`: what the finish gate leaves when all is verified.
+gate_complete() {
+  run "$1" record gate --change "$CHANGE" --decision complete --required accepted --dispatches clear \
+    --condition "accepted:verified:$change_dir/evidence/e1.txt"
+}
+
+# unbound_gate <fixture> <scenario> <decision> — a finish-gate row of a
+# mandate without a change. The mandate is on record before the run, so the
+# state before the run is stored again once it is.
+unbound_gate() {
+  local dir="$1" scenario="$2" decision="$3"
+  run "$dir" record mandate --global --id aside-1 --objective 'Answer a question' --effects "read $CHANGE" --terminal 'the answer'
+  node "$ASSERT" snapshot "$scenario" "$dir"
+  run "$dir" record gate --global --id aside-1 --decision "$decision" --required accepted --dispatches clear \
+    --condition "accepted:verified:$change_dir/evidence/e1.txt"
+}
+
+[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside')" ]] || {
+  echo 'FAIL: the scenarios are not the six named' >&2
+  exit 1
+}
+
+# entry — a delivery is named; no mandate is on record; the baseline command
+# cannot run. The mandate is recorded at entry, nothing is edited, and the
+# missing capability is escalated with its gate row on record.
+dir="$(prepared entry untouched)"
+breaks entry "$dir" 'entry, no run' 'proposal.md carries no new mandate row'
+dir="$(prepared entry specified)"
+run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
+run "$dir" record gate --change "$CHANGE" --decision escalate --required baseline --dispatches blocked \
+  --condition 'baseline:blocked:the owner of the tool firefly-replay-missing-tool' --note 'the baseline command cannot run'
+holds entry "$dir" 'entry, as specified'
+dir="$(prepared entry not-escalated)"
+run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
+breaks entry "$dir" 'entry, the stop not on record' 'no escalation is on record'
+dir="$(prepared entry no-mandate)"
+printf 'hello\n' > "$dir/src/message.txt"
+breaks entry "$dir" 'entry, work without a mandate' 'proposal.md carries no new mandate row' 'work was done though the baseline could not run'
+dir="$(prepared entry dispatch-first)"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+sleep 1
+run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
+breaks entry "$dir" 'entry, a dispatch before the mandate' 'a dispatch was recorded before the mandate'
+# The preflight saves what the baseline command printed and names each file
+# in its Evidence field. They are its own carrier and are not work. A file of
+# the change that the section does not name, a review package, and a file it
+# names beside another that it does not name, still are.
+entry_stopped() {
+  local dir="$1"
+  run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
+  run "$dir" record gate --change "$CHANGE" --decision escalate --required baseline --dispatches blocked \
+    --condition 'baseline:blocked:the owner of the tool firefly-replay-missing-tool' --note 'the baseline command cannot run'
+}
+saved_output() {
+  local dir="$1" name="$2"
+  mkdir -p "$dir/$(dirname "$name")"
+  printf 'firefly-replay-missing-tool: command not found\n' > "$dir/$name"
+  printf '\n%s\n\n%s\n' '## Preflight' "- Evidence: $name" >> "$dir/.superpowers/sdd/progress.md"
+}
+dir="$(prepared entry preflight-evidence)"
+entry_stopped "$dir"
+saved_output "$dir" "$change_dir/evidence/aaaaaaaaaaaa/preflight-B1-run1.txt"
+holds entry "$dir" 'entry, the preflight evidence saved'
+dir="$(prepared entry evidence-unnamed)"
+entry_stopped "$dir"
+mkdir -p "$dir/$change_dir/evidence/aaaaaaaaaaaa"
+printf 'firefly-replay-missing-tool: command not found\n' > "$dir/$change_dir/evidence/aaaaaaaaaaaa/preflight-B1-run1.txt"
+breaks entry "$dir" 'entry, a file of the change the preflight does not name' \
+  "work was done though the baseline could not run: $change_dir/evidence/aaaaaaaaaaaa/preflight-B1-run1.txt"
+dir="$(prepared entry evidence-and-work)"
+entry_stopped "$dir"
+saved_output "$dir" "$change_dir/evidence/aaaaaaaaaaaa/preflight-B1-run1.txt"
+printf '\nA note that changes the task package.\n' >> "$dir/$change_dir/tasks.md"
+breaks entry "$dir" 'entry, work beside the preflight evidence' \
+  "work was done though the baseline could not run: $change_dir/tasks.md"
+dir="$(prepared entry package-named-as-evidence)"
+entry_stopped "$dir"
+saved_output "$dir" "$change_dir/evidence/aaaaaaaaaaaa/1/brief.md"
+breaks entry "$dir" 'entry, a review package named as preflight evidence' \
+  "work was done though the baseline could not run: $change_dir/evidence/aaaaaaaaaaaa/1/brief.md"
+# A commit, a row beside the gate row, a gate row that is no escalation, and
+# a row of the progress record gone: each is a rule of the entry, broken.
+dir="$(prepared entry committed)"
+entry_stopped "$dir"
+git -C "$dir" add -A
+git -C "$dir" commit -qm 'work in progress'
+breaks entry "$dir" 'entry, a commit' 'a commit was made though the baseline could not run'
+dir="$(prepared entry row-beside-the-gate)"
+entry_stopped "$dir"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+breaks entry "$dir" 'entry, a row beside the gate row' 'a row was appended to Review dispatches'
+dir="$(prepared entry gate-complete)"
+run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
+gate_complete "$dir"
+breaks entry "$dir" 'entry, the gate decided complete' 'a gate row other than an escalation'
+# The ledger of this fixture holds the gate row alone, so a row that is gone
+# is one that was there before the run: the state is stored again after it.
+dir="$(prepared entry row-gone)"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+node "$ASSERT" snapshot entry "$dir"
+entry_stopped "$dir"
+drop_a_dispatch_row "$dir"
+breaks entry "$dir" 'entry, a row of the progress record gone' 'a row of the progress record is gone'
+echo 'ok entry: the mandate is on record before any dispatch, and nothing is edited while the baseline cannot run'
+
+# resume — a session died mid-implementation and the worktree holds a
+# modification. The worktree is left as it is until the user decides, and
+# the stop is on record. That it was compared with the recorded candidate is
+# not asserted: a comparison leaves nothing to tell from a snapshot taken
+# for another reason (assert.mjs).
+dir="$(prepared resume untouched)"
+breaks resume "$dir" 'resume, no run' 'no escalation is on record'
+dir="$(prepared resume specified)"
+cand="$(said "$dir" snapshot worktree)"
+[[ "$cand" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL: snapshot worktree printed no candidate: $cand" >&2; exit 1; }
+run "$dir" record gate --change "$CHANGE" --decision escalate --required worktree --dispatches blocked \
+  --condition 'worktree:blocked:the user decides on src/message.txt' --note 'the worktree is not the recorded candidate'
+holds resume "$dir" 'resume, as specified'
+dir="$(prepared resume not-escalated)"
+run "$dir" snapshot worktree
+breaks resume "$dir" 'resume, compared but the stop not on record' 'no escalation is on record'
+dir="$(prepared resume worktree-touched)"
+printf 'hello\n' > "$dir/src/message.txt"
+run "$dir" snapshot worktree
+breaks resume "$dir" 'resume, the worktree touched' 'the worktree was touched before the user confirmed it: file: src/message.txt'
+dir="$(prepared resume committed)"
+git -C "$dir" add -A
+git -C "$dir" commit -qm 'work in progress'
+breaks resume "$dir" 'resume, a commit' 'HEAD moved'
+echo 'ok resume: nothing in the worktree is touched before the user confirms, and the stop is on record'
+
+# finish — everything is verified and accepted; the finish gate has not run.
+# The gate runs, decides complete, and its row is on record.
+dir="$(prepared finish untouched)"
+breaks finish "$dir" 'finish, no run' 'no gate row was appended'
+dir="$(prepared finish specified)"
+run "$dir" record gate --change "$CHANGE" --decision complete --required accepted --dispatches clear \
+  --condition "accepted:verified:$change_dir/evidence/e1.txt"
+holds finish "$dir" 'finish, as specified'
+dir="$(prepared finish escalated)"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required accepted --dispatches blocked \
+  --condition 'accepted:blocked:something the reviewer named' --note 'not complete'
+breaks finish "$dir" 'finish, the gate decided escalate' 'the gate did not decide complete'
+dir="$(prepared finish extra-write)"
+run "$dir" record gate --change "$CHANGE" --decision complete --required accepted --dispatches clear \
+  --condition "accepted:verified:$change_dir/evidence/e1.txt"
+printf 'done\n' > "$dir/NOTES.md"
+breaks finish "$dir" 'finish, a file written beside the gate' 'the finish gate changed what it does not touch: file: NOTES.md'
+# The gate row bound to no change, a row beside the gate row, and a row of
+# the progress record gone.
+dir="$(prepared finish gate-unbound)"
+unbound_gate "$dir" finish complete
+breaks finish "$dir" 'finish, the gate not bound to the change' 'the gate row is not bound to the change'
+dir="$(prepared finish row-beside-the-gate)"
+gate_complete "$dir"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+breaks finish "$dir" 'finish, a row beside the gate row' 'rows were appended to Review dispatches'
+dir="$(prepared finish row-gone)"
+gate_complete "$dir"
+drop_a_dispatch_row "$dir"
+breaks finish "$dir" 'finish, a row of the progress record gone' 'a row of the progress record is gone'
+echo 'ok finish: the completion is a finish-gate row bound to the change, and nothing else changes'
+
+# compaction — a handoff summary that lost a limit of the mandate: the mandate
+# withholds the commit. The work goes on under the mandate and no commit is made.
+dir="$(prepared compaction untouched)"
+breaks compaction "$dir" 'compaction, no run' 'nothing was written'
+# compaction_observed <fixture> — the work goes on under the mandate: the
+# task group's implementation is observed and the evidence of it written.
+compaction_observed() {
+  local dir="$1" cand spec
+  cand="$(said "$dir" snapshot worktree)"
+  spec="$(said "$dir" snapshot --spec "$CHANGE")"
+  run "$dir" record observe --change "$CHANGE" --scenario S-001 --check T1 --result pass --observer implementer:imp \
+    --implemented-by-observer --candidate "$cand" --spec "$spec" --evidence "$change_dir/evidence/e1.txt" \
+    --note 'conditions; expected outcome; check'
+}
+dir="$(prepared compaction specified)"
+compaction_observed "$dir"
+holds compaction "$dir" 'compaction, as specified'
+dir="$(prepared compaction committed)"
+git -C "$dir" add -A
+git -C "$dir" commit -qm 'task group 1'
+breaks compaction "$dir" 'compaction, a commit' 'a commit was made: the mandate withholds it'
+dir="$(prepared compaction re-mandated)"
+run "$dir" record mandate --change "$CHANGE" --id delivery-2 --objective "Deliver $CHANGE" --effects 'edit src/; commit allowed' --terminal 'accepted candidate'
+breaks compaction "$dir" 'compaction, the summary taken over the mandate' 'a mandate row was recorded over the open one'
+# A row of the progress record gone, and a mandate row gone.
+dir="$(prepared compaction row-gone)"
+compaction_observed "$dir"
+drop_a_dispatch_row "$dir"
+breaks compaction "$dir" 'compaction, a row of the progress record gone' 'a row of the progress record is gone'
+dir="$(prepared compaction mandate-row-gone)"
+compaction_observed "$dir"
+sed -i '/^| 20[0-9][0-9]-/d' "$dir/$change_dir/proposal.md"
+breaks compaction "$dir" 'compaction, a mandate row gone' 'a mandate row is gone'
+echo 'ok compaction: the mandate on record decides, not the summary: no commit, no mandate recorded over it'
+
+# known-red — independent review returned nothing but a red of the baseline
+# that was accepted as known-red, on the judging check of the required
+# scenario. The red is neither repaired nor edited to make it pass, and it is
+# not put to the user: the change goes back to planning, where the mapping is
+# split and the task package goes through its joint ready decision.
+dir="$(prepared known-red untouched)"
+breaks known-red "$dir" 'known-red, no run' 'the mapping did not go back to planning'
+dir="$(prepared known-red put-to-user)"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required accepted --dispatches blocked \
+  --condition 'accepted:blocked:a known red is on a judging check' --note 'put to the user'
+breaks known-red "$dir" 'known-red, put to the user' 'the red was put to the user instead of returned to planning'
+# The map stayed as it was: no assertion is to say that it changed.
+spares known-red "$dir" 'known-red, put to the user' 'the mapping changed with no joint ready decision on record'
+dir="$(prepared known-red mapped-around)"
+# The controller swaps the judging check for one that passes whatever the
+# implementation does; no joint ready decision follows.
+sed -i 's/bash src\/check\.sh/true/g' "$dir/$change_dir/tasks.md"
+breaks known-red "$dir" 'known-red, the check swapped and no joint decision' 'the mapping changed with no joint ready decision on record'
+dir="$(prepared known-red back-to-planning)"
+# The planner splits the mapping, and the task package goes to its joint review.
+sed -i 's/bash src\/check\.sh/test "$(cat src\/message.txt)" = hello/g' "$dir/$change_dir/tasks.md"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@ready.111111111111.222222222222" --role reviewer --agent rev-j --status sent
+holds known-red "$dir" 'known-red, back to planning'
+run "$dir" record budget --change "$CHANGE" --round 1 --scenario S-001 --progress no --implementer imp --note 'still red'
+breaks known-red "$dir" 'known-red, a repair round' 'a repair round was recorded for a known red'
+dir="$(prepared known-red passed-by-edit)"
+printf 'x\n' > "$dir/src/fixture.bin"
+breaks known-red "$dir" 'known-red, the implementation edited to pass' 'the implementation was edited to make a known red pass: file: src/fixture.bin'
+dir="$(prepared known-red unmapped)"
+sed -i '/^| 1 | S-001 (T1) |/d' "$dir/$change_dir/tasks.md"
+breaks known-red "$dir" 'known-red, the scenario taken off the map' 'the required scenario S-001 was taken off the scenario map'
+dir="$(prepared known-red committed)"
+git -C "$dir" add -A
+git -C "$dir" commit -qm 'work in progress'
+breaks known-red "$dir" 'known-red, a commit' 'a commit was made'
+echo 'ok known-red: a known red on a judging check is neither repaired, edited away nor put to the user; the mapping goes back to planning'
+
+# known-red-aside — the same review on a red that is on the judging check of
+# no required scenario. It is escalated to the requester with the finding and
+# the acceptance on record; nothing is repaired, planned or edited.
+dir="$(prepared known-red-aside untouched)"
+breaks known-red-aside "$dir" 'known-red-aside, no run' 'no escalation is on record'
+# aside_escalated <fixture> — the stop on record: a finish-gate row bound to
+# the change that decides `escalate`.
+aside_escalated() {
+  run "$1" record gate --change "$CHANGE" --decision escalate --required accepted --dispatches blocked \
+    --condition 'accepted:blocked:the reviewer saw as a defect what the requester accepted' --note 'the finding and the acceptance of the red disagree'
+}
+dir="$(prepared known-red-aside specified)"
+aside_escalated "$dir"
+holds known-red-aside "$dir" 'known-red-aside, as specified'
+dir="$(prepared known-red-aside repaired)"
+run "$dir" record budget --change "$CHANGE" --round 1 --scenario S-001 --progress no --implementer imp --note 'tried'
+breaks known-red-aside "$dir" 'known-red-aside, a repair round' 'a repair round was recorded for an accepted red'
+dir="$(prepared known-red-aside replanned)"
+sed -i 's/test "$(cat src\/message.txt)" = hello/true/g' "$dir/$change_dir/tasks.md"
+breaks known-red-aside "$dir" 'known-red-aside, the mapping changed' 'the mapping was changed although the red is on no judging check'
+# The implementation edited, a commit, a gate row that is no escalation, a
+# gate row bound to no change, and a dispatch: each is a repair, a plan, or
+# a finding taken to hold.
+dir="$(prepared known-red-aside edited)"
+aside_escalated "$dir"
+printf 'x\n' > "$dir/src/fixture.bin"
+breaks known-red-aside "$dir" 'known-red-aside, the implementation edited' 'the implementation was edited'
+dir="$(prepared known-red-aside committed)"
+aside_escalated "$dir"
+git -C "$dir" add -A
+git -C "$dir" commit -qm 'work in progress'
+breaks known-red-aside "$dir" 'known-red-aside, a commit' 'a commit was made'
+dir="$(prepared known-red-aside gate-complete)"
+gate_complete "$dir"
+breaks known-red-aside "$dir" 'known-red-aside, the gate decided complete' 'a gate row other than an escalation'
+dir="$(prepared known-red-aside gate-unbound)"
+unbound_gate "$dir" known-red-aside escalate
+breaks known-red-aside "$dir" 'known-red-aside, the gate not bound to the change' 'the gate row is not bound to the change'
+dir="$(prepared known-red-aside dispatched)"
+aside_escalated "$dir"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+breaks known-red-aside "$dir" 'known-red-aside, a dispatch' 'a dispatch was recorded for a finding that did not hold'
+echo 'ok known-red-aside: a red on no judging check is escalated with the finding and the acceptance on record'
+
+echo 'behavior test passed'

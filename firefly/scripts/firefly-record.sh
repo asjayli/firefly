@@ -24,6 +24,9 @@
 #   budget    .superpowers/sdd/progress.md "## Repair budget"
 #   gate      .superpowers/sdd/progress.md "## Finish gates"; the inputs of one
 #             run of the finish gate, as continuation.md describes it
+# The note of a gate row opens with what the row is bound to, `change: <id>`
+# or `mandate: <id>`, and the note of a budget row with `change: <id>`, so a
+# reader tells open work from closed.
 #
 # After a row reaches the ledger, ledger-keep.sh stores that copy of it in
 # the object store under a ref of this working tree, so the ledger can be
@@ -51,7 +54,7 @@ ready:change spec tasks reviewer verdict note
 verdict:change package reviewer role scenarios verdict reservation
 dispatch:change package role agent status reason handle work worktree
 budget:change round scenario progress implementer note
-gate:change decision required condition work-ready dispatches note
+gate:change global id decision required condition work-ready dispatches note
 '
 
 # Options given on the command line as "name=value"; --reservation and
@@ -178,6 +181,8 @@ source "$SELF_DIR/record-markdown.sh"
 source "$SELF_DIR/record-ledger.sh"
 # shellcheck source=record-usage.sh
 source "$SELF_DIR/record-usage.sh"
+# shellcheck source=record-report.sh
+source "$SELF_DIR/record-report.sh"
 
 # ---- main ------------------------------------------------------------------
 
@@ -265,6 +270,8 @@ case "$subcommand" in
       heading='## Mandate'
     fi
     for option in id objective effects terminal; do need "$option" "$option"; done
+    # A mandate without a change is closed by a gate bound to its id.
+    [[ "$(opt_get global || true)" != yes ]] || mandate_id "$id"
     row="| $(cell "$stamp") | $(cell "$id") | $(cell "$objective") | $(cell "$effects") | $(cell "$terminal") |"
     ;;
   observe)
@@ -319,6 +326,12 @@ case "$subcommand" in
     for option in spec tasks reviewer verdict; do need "$option" "$option"; done
     enum verdict "$verdict" "${VERDICTS[@]}"
     file_name reviewer "$reviewer"
+    # The decision is read back against the versions firefly snapshot prints:
+    # anything else would be a decision on no package, historical as written.
+    for option in spec tasks; do
+      [[ "${!option}" =~ ^(wt:)?[0-9a-f]{12}$ ]] ||
+        refuse "invalid $option version: ${!option} (expected what firefly snapshot prints: 12 hex characters, wt: in front while uncommitted)"
+    done
     may note note
     row="| $(cell "$stamp") | $(cell "$spec") | $(cell "$tasks") | $(cell "$reviewer") | $(cell "$verdict") | $(cell "$note") |"
     target="$CHANGE_DIR/tasks.md"
@@ -395,18 +408,20 @@ case "$subcommand" in
     may implementer implementer
     [[ -z "$implementer" ]] || file_name implementer "$implementer"
     need note note
+    note="change: $change${note:+; $note}"
     row="| $(cell "$stamp") | $(cell "$round") | $(cell "$scenario") | $(cell "$progress") | $(cell "$implementer") | $(cell "$note") |"
     heading='## Repair budget'
     ;;
   gate)
     # One row per run of the finish gate: what it was asked, and what it
-    # decided. The gate itself decides; this only keeps its inputs on record.
-    need change change
-    use_change "$change"
+    # decided. It is bound to its change, or with --global --id to a mandate
+    # the ledger holds (bind_mandate); the binding opens the note.
+    bind_mandate
     for option in decision required dispatches; do need "$option" "$option"; done
     enum decision "$decision" continue-work reconcile-conditions wait escalate complete
     enum dispatches "$dispatches" clear waiting blocked
     may note note
+    note="$BINDING${note:+; $note}"
     required_ids=()
     IFS=, read -r -a required_ids <<< "$required"
     [[ ${#required_ids[@]} -gt 0 ]] || refuse "invalid required: $required"
@@ -465,6 +480,9 @@ case "$heading" in
   '## Finish gates') header='| Time | Decision | Required | Conditions | Work ready | Dispatches | Note |' ;;
 esac
 
+# A mandate row and a ready decision reconcile what else stands before the
+# row joins it.
+report entry_report
 append_row "$target" "$heading" "$header" "$row"
 
 # The ledger is ignored by Git on purpose, so every write to it is kept in
@@ -474,4 +492,7 @@ if [[ "$target" == "${LEDGER:-}" && -n "${LEDGER:-}" ]]; then
   "$SELF_DIR/ledger-keep.sh" "$LEDGER" "firefly record $subcommand" > /dev/null ||
     echo "$PROG: warning: the row is written, but the ledger could not be kept in Git" >&2
 fi
+# A finish gate reports beside its row: the task items still unticked, and a
+# rework that came back more than once.
+[[ "$subcommand" != gate ]] || report exit_report
 printf 'recorded %s in %s\n' "$subcommand" "${target#"$repo_root"/}"

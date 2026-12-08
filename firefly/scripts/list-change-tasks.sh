@@ -81,24 +81,11 @@ else
   stat_mtime() { stat -f '%m' "$1"; }
 fi
 
-# Match the OpenSpec checkbox grammar, including nested and ordered items.
-# Only x/X marks completion. A single-character Markdown link is not a task.
+# The unfinished task lines of a tasks.md, from the one implementation of the
+# checkbox grammar (project-paths.mjs): nested and ordered items included,
+# only x/X marks completion, and a single-character Markdown link is no task.
 list_unfinished_tasks() {
-  awk '
-    {
-      rest = $0
-      if (!sub(/^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]*\[/, "", rest)) next
-      end = index(rest, "]")
-      if (!end) next
-      raw = substr(rest, 1, end - 1)
-      marker = raw
-      gsub(/[[:space:]]/, "", marker)
-      following = substr(rest, end + 1, 1)
-      if (length(marker) > 1 || marker ~ /^[xX]$/) next
-      if ((following == "(" || following == "[") && !(raw ~ /^[[:space:]]+$/)) next
-      print
-    }
-  ' "$1"
+  node "$paths" unfinished "$1"
 }
 
 check_link_target() {

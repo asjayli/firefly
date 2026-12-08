@@ -30,7 +30,7 @@ One diagnosis at a time. A feedback signal that distinguishes faulty from normal
 **Permitted effects.**
 
 - Save the trigger input, the relevant versions, the environment, the observable symptom and the expected result, before the first change to the implementation (step 1).
-- Add temporary probes to, and make diagnostic changes in, the worktree under diagnosis. They stay in that worktree; no probe carrier is created for them, and they are removed with the non-delivery diagnostics at closeout (step 6).
+- Add temporary probes to, and make diagnostic changes in, the worktree under diagnosis. They stay in that worktree; no probe carrier is created for them, and they are removed with the non-delivery diagnostics at closeout (step 6), before an `ESCALATE` as well.
 - Make an experimental repair as a means of verifying a root cause: one change at a time, each followed by the same feedback (step 4).
 - Write the conclusion to its carrier: under a change, one bullet appended to `openspec/changes/<id>/tasks.md`; with no change, one entry appended to the `## Debug notes` section of the progress record `.superpowers/sdd/progress.md` (step 7).
 - Under the delivery mandate of a handoff from `firefly-implement`, the writes are limited to the permitted effects that travelled with it, this skill's write-back among them (contract, Mandate record).
@@ -105,6 +105,7 @@ When the cause was not located, the conclusion never writes a mitigation as a ro
 3. **Replay the original feedback on the candidate without the probes**: the saved trigger input, against the expected result.
 4. **Passing only with a probe** — the symptom disappears only while a probe is in place — leaves the conclusion a cause not located or a timing interference: the cause is not established, or the probe itself disturbed the timing. The conclusion returns a capture plan instead of a root cause, and the capture improves at step 2 with a less intrusive means.
 5. **A probe is retained long-term only as an intentional product signal reviewed under `firefly-trace`**: it enters the product tree and travels with the candidate review; every other probe is removed.
+6. **Before an `ESCALATE` as well.** When the diagnosis stops under `## Stop and escalate`, items 1 and 2 above run first: the probes of a diagnosis that found no distinguishing signal are removed like any other, and the `ESCALATE` names the probes it removed. Removing what this diagnosis itself added restores the worktree as it was and is no write a mandate has to cover; where no probe was added, none is named.
 
 ### 7. Write the conclusion back
 
@@ -136,7 +137,7 @@ When the cause was not located, the conclusion never writes a mitigation as a ro
 | Debug notes entry | `.superpowers/sdd/progress.md`, section `## Debug notes` | for a diagnosis with no change, when the conclusion is produced |
 | The conclusion | the return to the handoff's sender, or to the requester when this skill was named directly | at the end of the diagnosis |
 
-- No observation row, no task, no scenario, no verdict, no budget row and no durable probe is an output of this skill. The diagnostic material and the temporary probes are removed at closeout (step 6).
+- No observation row, no task, no scenario, no verdict, no budget row and no durable probe is an output of this skill. The diagnostic material and the temporary probes are removed at closeout (step 6), before an `ESCALATE` as well.
 - The final reply names the conclusion, the carrier it was written to, and where the repair goes.
 
 ## Handoffs

@@ -1,6 +1,6 @@
 ---
 name: firefly
-description: Standalone agent workflow for investigating, proposing, implementing, and independently reviewing changes. Use when the user explicitly requests firefly or names a firefly capability such as firefly think, firefly implement, or firefly review.
+description: Standalone agent workflow for investigating, proposing, implementing, and independently reviewing changes. Use when the user explicitly requests firefly or names a firefly capability such as firefly think, firefly implement, or firefly review, or asks to continue or take over work while the project's firefly records hold a mandate in progress; resuming starts with firefly context.
 license: MIT
 metadata:
   author: firefly
@@ -22,12 +22,12 @@ Help, runtime queries, `next`, and read-only assessments use the bundled runtime
 
 - The user explicitly asks for firefly: `use firefly`, `run this through firefly`, or `use the firefly workflow`.
 - A request that names one capability directly, such as `firefly think` or `firefly implement <change>`, loads that capability's guide and enters it without running unrelated phases.
-- A mandate in progress is resumed after an interruption, in a new session or after context compaction (see `### Resume` and `firefly context`).
+- A mandate in progress is resumed after an interruption, in a new session or after context compaction (see `### Resume` and `firefly context`). The request need not name firefly when the project's firefly records hold a mandate in progress: `firefly open` lists what is open, and a request to continue resumes the open mandate by its id.
 - The user names `firefly next` for a read-only next-step proposal.
 
 ## When not to use
 
-- No explicit firefly request exists. A coding request alone never auto-triggers this skill.
+- The request neither names firefly nor asks to continue or take over work, whatever the project's firefly records hold. A coding request alone never auto-triggers this skill.
 - A lower-level skill is clearly the right direct tool for the current step: say so and use it directly.
 - firefly does not take ownership of project source files and never silently overlays project-local workflow files.
 
@@ -50,9 +50,11 @@ At the entry to a workflow with write authority, record the mandate with `firefl
 
 **Child agents.** Use the host's delegation and waiting tools. Track every in-scope child through its result. Handle recoverable failures, continue the workflow after each return, and keep waiting while in-scope children remain active. Follow the [continuation rules](references/continuation.md) for timeouts, resumption and retiring a dispatch. Stop only at the terminal condition, an explicit interruption, or a valid escalation. The independent reviewer must use a fresh context and must not have produced the candidate.
 
+**Activated rules.** `firefly open` lists the rules a retro activated and none has withdrawn, each with the line of the progress record that activated it; the five fields of a rule are on its `recorded <id>` row. Before a skill is entered, the controller reads each rule whose Scope falls on that skill's guide and keeps to it, and at the entry of a mandate brings each such rule whose Scope falls on a guide this mandate goes through into the briefs of the workers it dispatches, by its id and its `recorded` row. Before a completion summary it answers, for each of them, whether this mandate's work was of the kind the Scope covers and whether the work tested it; the answer goes into the summary, and is the observation a later retro reads (`firefly-retro`). When the finish gate finds a rule's withdrawal condition observed, the controller appends its `withdrawn <id>` row as it carries out a `complete` or `escalate` decision, citing what it observed: the condition was approved with the rule, so a withdrawal is a judgment against it and asks for no new approval.
+
 **Status questions.** Asked whether work is all done — in whole or in part, in a yes-or-no or an all-words form — answer as its reverse: what is not finished and where it is stuck. Run the [status check](references/continuation.md#answer-a-status-question) before answering: reconcile every required condition against the records, check again every condition a check can establish, and give the count, then every unfinished item, before any finished one. A status question grants no write and is not an interruption: after the answer, continue as the finish gate decides.
 
-**Status reports.** Any progress report states the running agents, the current phase and the next gate. A progress report written after an environmental blocker is established opens with that blocker and the options that unlock it ([continuation rules](references/continuation.md#continue-around-a-blocked-path)). A status report is not completion: never use completion language or a final delivery format while an implementation task remains unchecked or in progress.
+**Status reports.** Any progress report states five things: the running agents, the current phase, the next gate, the mandate id with the entry that resumes it, and what is open and lapsed. The resumption entry is the capability in progress with its change — `firefly implement <change>`, for one — or `firefly context` where only the mandate is at hand. What is open is one line of counts from `firefly open --brief`, read from the records: no check is rerun for a progress report, because a rerun belongs to a status question and to the finish gate. A progress report written after an environmental blocker is established opens with that blocker and the options that unlock it ([continuation rules](references/continuation.md#continue-around-a-blocked-path)). A status report is not completion: never use completion language or a final delivery format while an implementation task remains unchecked or in progress.
 
 ## Inputs
 
@@ -96,11 +98,11 @@ Under a delivery mandate a verification failure returns to the implementer by de
 
 ### Resume
 
-Resume from existing specs, `tasks.md`, Git and verification records, without a second scheduler. On resumption do three things first:
+Resume from existing specs, `tasks.md`, Git and verification records, without a second scheduler. Resuming starts with the state `firefly context` rebuilds; its first three steps are these:
 
 1. Locate the open mandate by its id and continue it: the same intent raised again continues rather than opens a parallel flow.
-2. Read the open items in the task, progress, verification and archive records, including pipeline results that arrived outside the session, removal results not yet returned and observation windows still running.
-3. Compare the uncommitted changes in the worktree with the recorded candidate snapshot, preserving any mismatch as user work and confirming before proceeding.
+2. Read the open items in the task, progress, verification and archive records, including pipeline results that arrived outside the session, removal results not yet returned and observation windows still running. `firefly open` lists what these records hold open and lapsed, each with its id: run it first, then read the open items of these records and each item it names. A result that lives outside the project no command lists; it is read where it is.
+3. Compare the uncommitted changes in the worktree with the recorded candidate snapshots — the ones the observation rows, the review package identity, the `Preflight` snapshot and the commits name; a dispatch that has returned does not make the worktree its return, and neither does a snapshot ref or a tick. Preserve any mismatch as user work and confirm before proceeding.
 
 Route a blocked path through `## Stop and escalate`. Continue the mandate with any authorized work the finish gate identifies.
 
@@ -136,11 +138,11 @@ A diagnosis returned by `firefly-debug` ends an investigation and does not autho
 | Dispatches, verdicts and budget rounds | The progress record, through `firefly record`, as they happen | By the controller (contract, Write on produce) |
 | Completion summary | The reply | Only when the mandate's terminal condition is reached |
 
-A completion summary of a delivery requires `complete` from the finish gate. Check that every task group is integrated on the target baseline, every observation the scenario map schedules has its row from the designated verifier on the integrated candidate, and the integrated candidate is `accepted` by independent review.
+A completion summary of a delivery requires `complete` from the finish gate. Check that every task group is integrated on the target baseline, every observation the scenario map schedules has its row from the designated verifier on the integrated candidate, and the integrated candidate is `accepted` by independent review. For every rule a retro activated and none has withdrawn the summary carries one line: whether this mandate's work was of the rule's Scope and tested it, or was not of its kind (`firefly-retro`).
 
 ## Commands
 
-The two lists below are the registry, the single source of what exists. `firefly` names the installed runtime, `"<skill-root>/scripts/firefly.sh"`.
+The two lists below are the commands, the single source of what exists; with the routing table and the table of checks that run by themselves they are the registry. `firefly` names the installed runtime, `"<skill-root>/scripts/firefly.sh"`.
 
 ### Runtime subcommands
 
@@ -155,8 +157,9 @@ The two lists below are the registry, the single source of what exists. `firefly
 - `firefly validate <change-id|all> [--root <project-root>]` — strictly validate one change and its matching main specs. Use explicit `all` for the whole project. It also lints each change's delta specs: every scenario carries a stable ID and one `Source` line that names an existing record, and weakening or unverifiable wording is reported as a warning.
 - `firefly tasks <change-id|all> [--root <project-root>]` — list unfinished tasks for one active change. Use explicit `all` for every active change. When passing a known change ID to either command, use `-- <change-id>` as the final arguments so an ID named `all` stays scoped.
 - `firefly coverage <change-id> [--root <project-root>] [--json]` — read-only. For every row of the change's `## Scenario map`, whether the designated verifier's observation exists on the current candidate and spec version, and what it says. A row reported `missing`, `stale`, `fail`, `unverified` or `not-applicable` supports no conclusion. It judges no candidate: the verdict stays with the independent reviewer.
+- `firefly open [all] [--root <project-root>] [--json] [--brief]` — read-only. What is not closed in the project, each on its own line: every open change with its mandate, its unticked items, its ready decision, its coverage, its dispatches not reconciled, its latest verdict and its finish gate (what a gate that waits waits for); every mandate without a change that is open; every record that no longer holds or cannot be checked; every change that came back more than once without a retro on record, delivered or not; every rule a retro activated and none has withdrawn; every line that cannot be read. A closed change is named by its id, and with `all` gets its line as an open one does. `--brief` prints five lines at most. It judges no candidate and writes no carrier (contract, [Recording](references/handoff-contract.md#recording)).
 - `firefly diagram <feature-name> <output-directory>` — produce a timestamped Mermaid source and rendered SVG using the [Mermaid guide](references/abilities/mermaid-diagram-specialist/guide.md). Place workflow diagrams under `openspec/think/` to keep them outside the candidate snapshot.
-- `firefly snapshot worktree` — persist the candidate snapshot of the worktree. Use `--check <candidate-sha>` for a non-persisting comparison, `--spec <id>` and `--tasks <id>` for package versions, or `--ignored` to report how many ignored untracked files the candidate leaves out.
+- `firefly snapshot worktree` — persist the candidate snapshot of the worktree; with `--ignored` it also reports how many ignored untracked files the candidate leaves out. `firefly snapshot --check <candidate-sha>` compares the worktree with a recorded candidate and persists nothing: exit 0 when they are the same, exit 2 when they differ. `firefly snapshot --spec <id>` and `firefly snapshot --tasks <id>` print the package versions.
 - `firefly record <subcommand> [options]` — append one validated row to a handoff carrier; see `firefly record --help`.
 
 ### Skill subcommands
@@ -184,11 +187,28 @@ The two lists below are the registry, the single source of what exists. `firefly
 - `firefly review` — judge one fixed candidate through independent reviewers who did not produce it. Fixed end: one of the four verdicts with its findings, reservations and next owner, recorded and returned; the comparison of a module-wide simplification returns one of three outcomes and records no verdict row. `firefly review <change> --panel` is the same review with several reviewers under the [panel rules](references/abilities/firefly-review/references/panel.md).
 - `firefly pr` — deliver one accepted candidate as a pull request, the description written first for the reviewer who must decide whether to merge. Fixed end: the description with its acceptance pointers delivered; each authorized action executed with its actual result returned.
 - `firefly archive` — own three separately commissioned endpoints after `ACCEPT`: the read-only launch readiness assessment, the local archive of one named change, and the launch under its own mandate. Fixed end: the closeout ledger delivered; the archive moved with validation green; the stages advanced, stopped or rolled back under the plan.
-- `firefly retro` — review an actual failure or repeated rework on a delivered change and locate the cause at one layer. Fixed end: `retro.md` written and the improvement proposals returned for approval; the activation of a rule is a separate approval.
+- `firefly retro` — review an actual failure, repeated rework on a delivered change, or a correction by the user of how the work was done, and locate the cause at one layer. Fixed end: `retro.md` written and the improvement proposals returned for approval; the activation of a rule is a separate approval.
+
+### When a check runs by itself
+
+A check runs because something makes it run, not because someone remembered it. Each row names the moment, the check and what makes it run: the command that prints the check beside its own output, the procedure that names the check in its steps, or the user — and then why the check is left to the user.
+
+| When | Check | How it is made to run |
+|---|---|---|
+| Entering a workflow that writes | The installation matches the package | by the procedure: `bootstrap` runs before the first write |
+| Recording a mandate | What else is open; whether the environment holds | by the command: `firefly record mandate` prints it beside the row |
+| Resuming, after a compaction, and at every progress report | The open changes and mandates, the dispatches not reconciled, the lapsed records, the changes that came back more than once, the activated rules; the mandate and its resumption entry | by the procedure: the resumption steps run `firefly open` first, and a progress report takes its counts from `--brief` |
+| Taking a candidate snapshot | The records made on another candidate | by the command: `firefly snapshot worktree` prints them beside the SHA |
+| Recording a ready decision | The package versions against the current ones; the structure of the task package | by the command: `firefly record ready` prints them beside the row |
+| Recording a finish gate | The task items still unticked; a rework that came back more than once | by the command: `firefly record gate` prints them beside the row |
+| Before a completion or escalation reply, and before answering a status question | Whether an activated rule's withdrawal condition is observed | by the procedure: the finish gate reads `## Retro rules` before it decides |
+| Asked whether work is done | Every required condition, observed again | by the user, because the question is what asks for it; the status rules then force the reconciliation |
+| Closing an implementation; entering a review | The coverage of the scenario map | by the procedure: both entries run `firefly coverage` |
+| Archive, launch and removal | The readiness of each | by the user, because each endpoint is its own commission: `firefly archive` is named for it |
 
 ## Registry and health
 
-The registry is the two Commands lists above plus the "Route by condition" table. A trigger not in the registry is refused: this is the executable form of explicit authorization. `firefly doctor` checks this installation. `OK` means the installed asset matches its baseline, `MISS` means an asset is absent, and `DRIFT` means it differs from its baseline. `firefly repair` restores assets from the package's baseline and preserves backups.
+The registry is the two Commands lists above plus the "Route by condition" table and the "When a check runs by itself" table. A trigger not in the registry is refused: this is the executable form of explicit authorization. A check not in the third table has nothing that makes it run; a step that relies on one is written only with its row in the table. `firefly doctor` checks this installation. `OK` means the installed asset matches its baseline, `MISS` means an asset is absent, and `DRIFT` means it differs from its baseline. `firefly repair` restores assets from the package's baseline and preserves backups.
 
 ## Handoffs
 

@@ -82,9 +82,24 @@ git -C "$guard" commit -qm base
   "$RECORD" "${gate[@]}" --decision complete --condition "local-tests:verified:verification.md#S-1" --condition "review:verified:progress.md#g1@abc.def.1" --work-ready no > /dev/null
   "$RECORD" "${gate[@]}" --decision reconcile-conditions --condition "local-tests:ready" > /dev/null
   assert_eq 1 "$(grep -cF '| complete | local-tests,review |' "$ledger")"
-  assert_contains "$ledger" '| local-tests=verified (evidence: verification.md#S-1); review=verified (evidence: progress.md#g1@abc.def.1) | no | clear |  |'
-  assert_contains "$ledger" '| reconcile-conditions | local-tests,review | local-tests=ready | no | clear |  |'
-  echo "ok record gate: the inputs of one finish-gate run are on record; an incomplete inventory is recorded as such"
+  # The note opens with what the row is bound to: its change.
+  assert_contains "$ledger" '| local-tests=verified (evidence: verification.md#S-1); review=verified (evidence: progress.md#g1@abc.def.1) | no | clear | change: g1 |'
+  assert_contains "$ledger" '| reconcile-conditions | local-tests,review | local-tests=ready | no | clear | change: g1 |'
+  # A gate without a change is bound to a mandate the ledger already holds.
+  refused "id is required for gate" gate --global --decision complete --required a --dispatches clear
+  refused "unknown mandate: M-x is not in ## Mandates" gate --global --id M-x --decision complete --required a --dispatches clear
+  refused "invalid usage: --change and --global are mutually exclusive" gate --global --change g1 --id M-x --decision complete --required a --dispatches clear
+  # --id names a mandate: beside --change it would be dropped without a word.
+  refused "invalid usage: --id names a mandate and goes with --global" gate --change g1 --id other --decision complete --required a --dispatches clear
+  # An id a gate can be bound to is one word, at the gate and where it is recorded.
+  for bad in 'a;b' 'c|d' ' spaced '; do
+    refused "invalid id: $bad (a mandate id is one word" gate --global --id "$bad" --decision complete --required a --dispatches clear
+    refused "invalid id: $bad (a mandate id is one word" mandate --global --id "$bad" --objective o --effects e --terminal t
+  done
+  "$RECORD" mandate --global --id M-g --objective o --effects e --terminal t > /dev/null
+  "$RECORD" gate --global --id M-g --decision complete --required a --dispatches clear --condition "a:verified:e.txt" --note "reconciled" > /dev/null
+  assert_contains "$ledger" '| complete | a | a=verified (evidence: e.txt) | no | clear | mandate: M-g; reconciled |'
+  echo "ok record gate: the inputs of one finish-gate run are on record, bound to its change or to a mandate; an incomplete inventory is recorded as such"
 
   # 5. Every other refusal of the recorder, one call each.
   refused "invalid option: --reservation needs a value" "${verdict[@]}" --reservation

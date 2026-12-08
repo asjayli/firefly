@@ -23,6 +23,7 @@ usage() {
   show [变更ID] [--json]          查看变更内容
   validate <变更ID|all> [--root 目录]  严格校验指定变更或整个项目
   coverage <变更ID> [--json]        只读对账 scenario map 与观察记录
+  open [all] [--json] [--brief]    只读列出未关闭的委托、读不出与已失效的记录
   tasks <变更ID|all> [--root 目录]     列出指定范围的未完成任务
   doctor [--upstreams]            检查安装与副本一致性，核对上游版本
 
@@ -88,6 +89,10 @@ case "$command_name" in
   coverage)
     shift
     exec node "$SCRIPT_DIR/coverage.mjs" "$@"
+    ;;
+  open)
+    shift
+    exec node "$SCRIPT_DIR/open.mjs" "$@"
     ;;
   diagram)
     shift

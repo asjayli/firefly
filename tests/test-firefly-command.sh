@@ -40,13 +40,16 @@ trap 'rm -rf "$tmp_dir"' EXIT
 runtime_dir="$tmp_dir/runtime"
 mkdir -p "$runtime_dir"
 cp "$ROOT_DIR/firefly/scripts/firefly.sh" "$runtime_dir/firefly"
-cp "$ROOT_DIR/firefly/scripts/"{spec-commands,openspec-env,project-paths,bundle,upstream-check}.mjs "$runtime_dir/"
+cp "$ROOT_DIR/firefly/scripts/"{main-entry,spec-commands,openspec-env,project-paths,bundle,upstream-check}.mjs "$runtime_dir/"
 
 cat > "$runtime_dir/validate-openspec-cn.mjs" <<'EOF'
 console.log(`validate ${process.argv.slice(2).join(' ')}`);
 EOF
 cat > "$runtime_dir/coverage.mjs" <<'EOF'
 console.log(`coverage ${process.argv.slice(2).join(' ')}`);
+EOF
+cat > "$runtime_dir/open.mjs" <<'EOF'
+console.log(`open ${process.argv.slice(2).join(' ')}`);
 EOF
 
 # A stub per runtime script, echoing its own name and the arguments it got.
@@ -69,6 +72,9 @@ assert_contains "$tasks_output" "list-change-tasks all --root project"
 
 coverage_output="$("$runtime_dir/firefly" coverage export-report --root project --json)"
 assert_contains "$coverage_output" "coverage export-report --root project --json"
+
+open_output="$("$runtime_dir/firefly" open --root project --json)"
+assert_contains "$open_output" "open --root project --json"
 
 diagram_output="$("$runtime_dir/firefly" diagram feature-name out-dir)"
 assert_contains "$diagram_output" "firefly-diagram feature-name out-dir"

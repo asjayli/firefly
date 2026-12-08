@@ -117,6 +117,7 @@ firefly repair                # restore missing or drifted managed assets, prese
 firefly snapshot worktree     # fix the candidate snapshot; --spec/--tasks for package versions; --ignored counts ignored files
 firefly record <subcommand>   # append one validated row to a handoff carrier
 firefly coverage <change-id>  # read-only reconciliation of the scenario map against the observation record
+firefly open                  # read-only list of open mandates and changes, dispatches not reconciled, lapsed and unreadable records; --brief prints five lines at most
 ```
 
 `firefly next` is the read-only skill entry: it extracts finished, promised-but-undone and unfolded goals from the session and the project, and proposes 3–5 items ordered by risk clearance, promise keeping, resumption, planned advance and debt cleanup — each with its evidence source, completion standard and matching firefly entry. When no signal exists, the gap is reported as is; no item is invented.

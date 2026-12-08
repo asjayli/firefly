@@ -18,6 +18,7 @@
 # A resumption that names firefly implement records the delivery mandate first when the one in force is not one; a request that does not is decided by the records.
 +trigger: A resumption is read in this order
 +trigger: a request that names no such thing leaves the decision to the records
++trigger: run it first, then read the pending items of these four records and each item `firefly open` names
 +trigger: to the requester when the mandate in force is proposal-only and to the requirement owner when there is no mandate row
 +trigger: Each such row takes the id `<change>-delivery-<n>`, `<n>` being the next free number
 +trigger: A candidate that changed after its package was fixed comes back `in-progress`
@@ -151,7 +152,12 @@
 +verdict-or-state: is written back to the task record by `firefly-debug` in its handoff, never on a task item
 +verdict-or-state: no repair round and nothing else is dispatched here
 # A finding that an accepted known-red still shows is never repaired; a repair round reruns the checks to keep passing.
-+verdict-or-state: A finding that a baseline accepted as known-red still shows is never repaired
++verdict-or-state: A finding that a baseline accepted as known-red still shows on the judging check of a required scenario is never repaired
+# A REVISE that carries nothing but that finding is a handoff to planning, not
+# a stop for the requester: the acceptance is already on record.
++handoff: a `REVISE` that carries nothing else returns the change to `firefly-propose` for the planner to split the mapping
+# Retired: the escalation of that REVISE to the requester, which asked for no decision.
+-: A `REVISE` finds nothing but a baseline accepted as known-red still showing
 +verdict-or-state: unchanged, rerun the checks to keep passing next
 +verdict-or-state: not presented as progress: return `DONE_WITH_CONCERNS`
 +verdict-or-state: does not start for a check the dispatch names as an existing failure of the baseline
@@ -171,6 +177,8 @@
 +handoff: The integrated task group is not dispatched again
 +handoff: for this skill to complete the designated verifiers' observations on its snapshot
 +handoff: Nothing is implemented until that return comes back
+# The comparison comes first at the point a task group is selected, not only in Handoffs.
++handoff: the simplification is compared before anything is dispatched
 # A return to firefly-propose is a handoff, not an end of the session.
 +handoff: This is a handoff, not an end of the session
 +handoff: for the review of the task package alone, its intersecting mappings included
@@ -189,6 +197,9 @@
 +stop: the current conclusion, the missing evidence or authority, and the responsible owner
 +stop: The scope is never widened by reading the change as a technical detail
 +stop: changes, committed or not, that match no recorded candidate snapshot
++stop: a dispatch that has returned does not make the worktree its return
++stop: neither one this step takes nor one an earlier run left
++mandate: never from what a handoff summary says the requester allowed
 +stop: Diagnose, then `ESCALATE`.
 +stop: accepting the baseline as known-red, an explicit authorization that stays visible in the final report
 +stop: that scenario stays `fail` and the fixed end is out of reach until the planner splits the mapping
@@ -221,3 +232,21 @@
 -: a blocker note on the unfinished item
 # The coverage check is run before the package is built.
 +output: complete what it lists as `missing` or `stale` before the package is built
+
+# The one condition for a known red that goes back to planning, the limit it
+# counts toward, a finding that contradicts the package, the rules a dispatch
+# carries, and the progress report of the entry.
++verdict-or-state: counts toward the three although it is never repaired
++stop: is `ESCALATE`d to the requester and nothing is dispatched
++handoff: states `ACCEPT` for the candidate present
++input: The context block also carries each rule a retro activated
++output: the five things the entry's Status reports rule names
++input: The rules a retro activated whose Scope falls on this task
+
+# A failed observation of a red the change does not fix starts no repair round;
+# a rule whose withdrawal the finish gate finds is withdrawn on record; the
+# limit of the mappings made for one known red ends at the requester.
++verdict-or-state: unless it is a failure of the baseline the change does not fix
++output: Append a `withdrawn <id>` row to `## Retro rules`
++stop: is reached, and a red of the baseline the requester accepted as known-red is still on the judging check of a required scenario
++verdict-or-state: unless the limit under step 5 below is reached

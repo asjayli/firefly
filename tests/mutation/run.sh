@@ -26,11 +26,14 @@ mkdir -p "$TMPDIR"
 command -v node >/dev/null 2>&1 || { echo "mutation: node is required" >&2; exit 2; }
 
 # copy_tree <dest> — the working tree as it is, tracked or not, without what
-# Git ignores: a clean copy that includes uncommitted changes.
+# Git ignores: a clean copy that includes uncommitted changes. The copy is
+# made a working tree of its own: a test may read the tree as Git does, the
+# untracked files among them.
 copy_tree() {
   mkdir -p "$1"
   git -C "$ROOT" ls-files -z --cached --others --exclude-standard |
     tar -C "$ROOT" -c --null -T - -f - | tar -x -C "$1"
+  git -C "$1" init -q
 }
 
 # run_suite <tree> — the tests that fail on the copy at <tree>, one per line.

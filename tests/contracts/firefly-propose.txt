@@ -161,3 +161,16 @@
 # Overreach: the user is asked to clarify before the work goes on.
 -: Stop and clarify
 +handoff: The state list is in `design.md`: for each affected state, its entry condition, the actions it allows, the feedback the user can perceive, and how it is left
+
+# A mapping to split is an entry of this skill; a ready decision in force
+# stops no return that asks for one.
++trigger: A mapping to split
++trigger: A return that asks for a mapping to split is not stopped by this line
+
+# The two findings that end a mapping to split without a split, and the
+# check the joint review makes of a judging check.
++handoff: the change returns to `firefly-implement` with that stated, for its repair rounds
++stop: A mapping to split meets a finding that did not hold
++stop: A required scenario the red keeps red has no honest check
++verdict-or-state: or one that passes whatever the implementation does (point 10 of the `firefly-tasks` checks)
++output: records the run as a dispatch of the review and the cause in the minutes

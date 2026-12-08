@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isMain } from './main-entry.mjs';
 import { stat } from './bundle.mjs';
 
-const references = path.join(process.argv[2], 'references');
+// readConfig takes the references directory of the package it is called for;
+// firefly config passes the one of the package the command was started from.
 const tiers = new Set(['cheap', 'standard', 'top']);
 
 function readJson(file) {
@@ -28,7 +31,7 @@ function headings(markdown) {
   return titles;
 }
 
-function loadPlaybook(file, guides) {
+function loadPlaybook(file, guides, references) {
   if (!stat(file)?.isFile()) throw new Error(`Expected a regular playbook: ${file}`);
   const text = fs.readFileSync(file, 'utf8');
   const match = /^---\r?\nextends: (firefly-[\w-]+)\r?\nanchor: (.+)\r?\n---\r?\n([\s\S]+)$/.exec(text);
@@ -42,11 +45,12 @@ function loadPlaybook(file, guides) {
   return { file, guide, anchor };
 }
 
-function main(args) {
-  if (args.length && (args.length !== 2 || args[0] !== '--root' || !args[1])) {
-    throw new Error('Usage: firefly config [--root PROJECT]');
-  }
-  const folder = path.join(path.resolve(args[1] ?? process.cwd()), '.firefly');
+// readConfig <project> [references] — the project's resolved model preferences
+// and its playbooks, as firefly config prints them: the policy of
+// model-policy.json under <references> with the project's overrides applied.
+// Throws on a configuration that does not hold.
+export function readConfig(project, references = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'references')) {
+  const folder = path.join(path.resolve(project), '.firefly');
   const configDir = stat(folder);
   if (configDir && !configDir.isDirectory()) throw new Error(`Expected a project configuration directory: ${folder}`);
   const models = readJson(path.join(references, 'model-policy.json'));
@@ -62,15 +66,25 @@ function main(args) {
   if (playbookInfo) {
     if (!playbookInfo.isDirectory()) throw new Error(`Expected a playbook directory: ${playbookDir}`);
     for (const name of fs.readdirSync(playbookDir).sort()) {
-      if (name.endsWith('.md')) playbooks.push(loadPlaybook(path.join(playbookDir, name), guides));
+      if (name.endsWith('.md')) playbooks.push(loadPlaybook(path.join(playbookDir, name), guides, references));
     }
   }
-  console.log(JSON.stringify({ models: { ...models, ...overrides }, playbooks }, null, 2));
+  return { models: { ...models, ...overrides }, playbooks };
 }
 
-try {
-  main(process.argv.slice(3));
-} catch (error) {
-  console.error(`firefly config: ${error.message}`);
-  process.exitCode = 1;
+function main(args, references) {
+  if (args.length && (args.length !== 2 || args[0] !== '--root' || !args[1])) {
+    throw new Error('Usage: firefly config [--root PROJECT]');
+  }
+  console.log(JSON.stringify(readConfig(args[1] ?? process.cwd(), references), null, 2));
+}
+
+if (isMain(import.meta.url)) {
+  try {
+    // The package the command was started from is the first argument.
+    main(process.argv.slice(3), path.join(process.argv[2] ?? '.', 'references'));
+  } catch (error) {
+    console.error(`firefly config: ${error.message}`);
+    process.exitCode = 1;
+  }
 }

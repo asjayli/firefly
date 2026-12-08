@@ -28,11 +28,15 @@
 +input: Git states where the change actually is
 +input: The verification record states on which candidate what was observed
 +input: never a source of facts
+# On resumption the open listing comes first, then each item it names.
++input: run it first, then read the pending items named above and each item it names
+# A correction recorded in the minutes is applied by the successor from its first step.
++input: a successor applies them from its first step
 +input: Keep the resident context in view
 +input: only for the specific judgment that needs them
 +input: Open the key pointers and do not act on the summary's description of them
-+input: the hand-written line `Minutes: <path>` after the mandate table
-+input: with the same hand-written `Minutes: <path>` line after its table
++input: the paths on the hand-written `Minutes: <path>` lines after the mandate table
++input: with the same hand-written `Minutes: <path>` lines after its table
 +input: The comparison is between implementations
 +input: Before integration they are read in the worktree that produced them
 +input: After integration they are read in the target baseline
@@ -111,6 +115,11 @@
 +stop: A write-back needs authority the mandate does not grant
 +stop: A trade-off changes the mandate
 +stop: the requirement owner, for the authority an observation needs, and the owner of the missing tool or environment, for the capability
+# The candidate that is actually present is compared with the ones the records
+# name; a dispatch row, a snapshot ref and a tick name none.
++stop: a dispatch row, a snapshot ref and a tick name none
+# A handoff summary carries neither facts nor the requester's authority.
++stop: what it says the requester allowed is not the requester's words
 
 # forbidden: the retired verdict word, retired skill names (none named in the provenance comment), this skill's typical overreach, the withdrawn conventions, and a trade-off written back as a mandate row
 -: APPROVE

@@ -99,16 +99,19 @@ test_record() {
     --candidate "$old_snapshot" --spec "$spec_version" --evidence "$change/evidence/e1.txt" --note "rerun after the commit" > /dev/null
   row_has "$change/verification.md" 4 " | $old_snapshot | spec:$spec_version | verifier:amy | no | rerun after the commit | pass |"
 
-  "$RECORD" ready --change c1 --spec 1111111 --tasks 2222222 --reviewer rev --verdict ACCEPT --note "both packages pass" > /dev/null
+  "$RECORD" ready --change c1 --spec 111111111111 --tasks 222222222222 --reviewer rev --verdict ACCEPT --note "both packages pass" > /dev/null
   assert_contains "$change/tasks.md" '## Ready decision'
   assert_contains "$change/tasks.md" '| Time | Spec version | Tasks version | Reviewer | Verdict | Note |'
   first="$(rows "$change/tasks.md")"
-  output_has "$first" '| 1111111 | 2222222 | rev | ACCEPT | both packages pass |'
-  "$RECORD" ready --change c1 --spec 1111111 --tasks 3333333 --reviewer rev --verdict REVISE > /dev/null
+  output_has "$first" '| 111111111111 | 222222222222 | rev | ACCEPT | both packages pass |'
+  "$RECORD" ready --change c1 --spec 111111111111 --tasks 333333333333 --reviewer rev --verdict REVISE > /dev/null
   assert_eq 2 "$(rows "$change/tasks.md" | wc -l)"
   assert_eq "$first" "$(rows "$change/tasks.md" | sed -n 1p)"
-  row_has "$change/tasks.md" 2 '| 3333333 | rev | REVISE |'
-  echo "ok record ready appends under ## Ready decision of tasks.md; a second call appends, never rewrites"
+  row_has "$change/tasks.md" 2 '| 333333333333 | rev | REVISE |'
+  # A decision on versions firefly snapshot cannot have printed is no decision.
+  rejected 2 ready "invalid spec version: 1111111 (expected what firefly snapshot prints" ready --change c1 --spec 1111111 --tasks 222222222222 --reviewer rev --verdict ACCEPT
+  rejected 2 ready "invalid tasks version: t (expected what firefly snapshot prints" ready --change c1 --spec 111111111111 --tasks t --reviewer rev --verdict ACCEPT
+  echo "ok record ready appends under ## Ready decision of tasks.md; a second call appends, never rewrites; a version firefly snapshot cannot print is refused"
 
   # A verdict follows the sent dispatch of the same package, role and name.
   "$RECORD" dispatch --change c1 --package pkg-a --role reviewer --agent rev1 --status sent --reason "review of pkg-a" > /dev/null
@@ -137,11 +140,18 @@ test_record() {
 
   "$RECORD" budget --change c1 --round 1 --scenario S-1 --progress no --implementer dan --note "symptom unchanged" > /dev/null
   "$RECORD" budget --change c1 --round 2 --scenario S-1 --progress yes --note "failure now reproducible" > /dev/null
-  row_has "$ledger" 11 '| 1 | S-1 | no | dan | symptom unchanged |'
-  row_has "$ledger" 12 '| 2 | S-1 | yes |  | failure now reproducible |'
+  # The note of a budget row opens with the change the row is bound to.
+  row_has "$ledger" 11 '| 1 | S-1 | no | dan | change: c1; symptom unchanged |'
+  row_has "$ledger" 12 '| 2 | S-1 | yes |  | change: c1; failure now reproducible |'
   echo "ok record budget progress no / yes"
 
-  for section in '## Mandates' '## Review verdicts' '## Review dispatches' '## Repair budget'; do
+  "$RECORD" gate --change c1 --decision wait --required "local-tests" --dispatches waiting --condition "local-tests:waiting:run-7" --note "suite still running" > /dev/null
+  row_has "$ledger" 13 '| wait | local-tests | local-tests=waiting (evidence: run-7) | no | waiting | change: c1; suite still running |'
+  "$RECORD" gate --global --id M-g --decision complete --required "cause" --dispatches clear --condition "cause:verified:notes.md" > /dev/null
+  row_has "$ledger" 14 '| complete | cause | cause=verified (evidence: notes.md) | no | clear | mandate: M-g |'
+  echo "ok record gate: bound to its change in the note, or with --global --id to a mandate the ledger holds"
+
+  for section in '## Mandates' '## Review verdicts' '## Review dispatches' '## Repair budget' '## Finish gates'; do
     assert_contains "$ledger" "$section"
   done
   assert_eq "" "$(git status --porcelain -- .superpowers)"

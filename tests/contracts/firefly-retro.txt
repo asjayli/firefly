@@ -8,6 +8,10 @@
 +trigger: A delivery that went smoothly, with no repeated rework
 +trigger: An incident whose cause already has an agreed conclusion and is covered by an existing rule
 +trigger: Routine success need not create a standing rule
+# The entry condition is reported where it is seen; a signal starts no retro.
++trigger: Naming the retro stays with the user
+# A correction of how the work was done is an entry event like a failure.
++trigger: or a correction by the user of how the work was done has happened
 
 # Authorization boundary. The retro approves improvement proposals; rule
 # activation is a separate approval; fixes are deliveries commissioned
@@ -26,12 +30,18 @@
 +input: the existing rule with its base revision, the smallest mechanical check
 +input: the held-out cases that take no part in tuning the rules
 +input: the evidence scope the responsible owner defines, and non-authors to test the two explanations
+# The counts of the named change alone, and the signal that meets the entry condition.
++input: With `--change <id>` the counts are one change's own
 
 # Outputs: the retro record in the change's retro.md, moved with the
 # archive; approved rule candidates and their versions under ## Retro rules.
 +output: `openspec/changes/<id>/retro.md`
 +output: `.superpowers/sdd/progress.md`, section `## Retro rules`
 +output: the rows of the candidates it produced only
+# A row opens with one of three words and the candidate id, so firefly open can read it.
++output: `recorded <id>`, `activated <id>`, `withdrawn <id>`
+# An activated rule has a consumer and an observer: the next mandate answers whether it tested the rule.
++verdict-or-state: whether work under its Scope tested it
 +output: the record moves with the archive (contract, Carriers)
 
 # Verdicts and states: a shadow record changes no verdict in force; a rule
@@ -60,3 +70,8 @@
 -: implements the fix itself
 -: one approval for the proposal and its activation
 -: writes the lesson into every skill
+
+# A correction without a change has no retro; a rule's rows open with their word.
++trigger: A correction on work without a change of its own
++output: a row that opens `recorded <id>`
++output: The controller appends that row at a finish gate

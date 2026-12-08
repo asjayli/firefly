@@ -27,8 +27,8 @@ Subcommands:
            [--work <task-or-check-id> --worktree <absolute-path>]
   budget   --change <id> --round <n> --scenario <S-xxx> --progress <yes|no>
            [--implementer <name>] --note <text>
-  gate     --change <id> --decision <value> --required <id,id,...>
-           --dispatches <clear|waiting|blocked>
+  gate     (--change <id> | --global --id <mandate id>) --decision <value>
+           --required <id,id,...> --dispatches <clear|waiting|blocked>
            [--condition "<id>:<status>[:<evidence>]"]... [--work-ready <yes|no>]
            [--note <text>]
 
@@ -50,6 +50,12 @@ verdict, are written only behind the `sent` row of the same package, role and
 name. `failed` stands alone: a return that names an identity no `sent` row
 carries is handled as a failed dispatch.
 
+The note of a gate row opens with what the row is bound to, `change: <id>` or
+`mandate: <id>`, and the note of a budget row with `change: <id>`. The recorder
+writes it from the id it validated, so `firefly open` can tell open work from
+closed. The gate of a mandate without a change is recorded with
+`--global --id <mandate id>`, which the ledger's `## Mandates` must already hold.
+
 Rejected with exit 2:
   - a value outside its list; an observer of the wrong form
   - a required option missing or empty; an option the subcommand does not take;
@@ -58,9 +64,15 @@ Rejected with exit 2:
     relative to the repository root or absolute; not-applicable without --rule;
     a scenario not written S-<number> or absent from the change's specs
   - dispatch or verdict: no `sent` row for the same package, role and name
-  - gate: a condition outside --required; a required ID without a condition
+  - gate: --id given with --change (an id names a mandate and goes with
+    --global); a condition outside --required; a required ID without a condition
     unless the decision is reconcile-conditions; verified or waiting without
     evidence; blocked without its missing condition and owner
+  - gate --global and mandate --global: an id that is not one word (a letter or
+    digit, then letters, digits and . _ : @ +); gate --global: --change and
+    --global together, or an id the ledger's ## Mandates does not hold
+  - ready: a --spec or --tasks version that is not what firefly snapshot
+    prints (12 hex characters, `wt:` in front while uncommitted)
   - a --change without a directory openspec/changes/<id>; not inside a Git repository
   - a --round that is not a positive integer
   - a --reservation not of the form <kind>:<text>:touches-required=<yes|no>

@@ -8,12 +8,26 @@
 #     worktree are never touched and nothing is created under .superpowers/.
 #     The one write is a ref per snapshot, refs/firefly/snapshots/<sha>: it
 #     keeps the tree reachable, because git gc prunes what nothing references.
+#     On standard error, one line per active change whose latest observation
+#     or verdict cites another candidate (open.mjs --hook snapshot): the
+#     comparison every entry and resumption makes, made because the command
+#     ran. Nothing is printed when they all cite this candidate. Without
+#     Node.js on PATH the comparison is not made, and one line says so. A
+#     command that takes the snapshot as one step and reports the same
+#     comparison in its own lines (firefly coverage, firefly open) sets
+#     FIREFLY_SNAPSHOT_HOOK=off for it.
 #
 #   firefly snapshot worktree --ignored
 #     The same line, and on standard error the number of untracked files that
 #     Git ignores and the candidate therefore leaves out. An implementation
 #     that depends on one of them runs on more than the candidate a reviewer
 #     sees. The count is taken only on request: it walks every ignored path.
+#
+#   firefly snapshot --check <candidate>
+#     One line: the SHA of the candidate the worktree is now. The exit code is
+#     the answer: 0 when it is the candidate given, 2 when it is not (the
+#     message names the candidate that was expected). The comparison goes
+#     through a temporary object store; nothing of the repository is written.
 #
 #   firefly snapshot --spec <change>
 #     One line: the spec package version of openspec/changes/<change>.
@@ -71,7 +85,7 @@ usage() {
 用法：firefly snapshot worktree [--ignored] | --check <候选SHA> | --spec <变更ID> | --tasks <变更ID>
   worktree  扫描当前工作树，输出候选树 SHA 并保存 Git 引用。
   --ignored 另在标准错误上报告被 Git 忽略、因而不在候选内的未跟踪文件数。
-  --check   比较当前工作树与已有候选 SHA。只使用临时对象库，匹配才成功。
+  --check   比较当前工作树与已有候选 SHA。只使用临时对象库，不写入仓库。相同时退出 0，不同时退出 2。
   --spec    输出指定变更的规格包版本。
   --tasks   输出指定变更的任务包版本。
 用 firefly list 查询变更 ID。请显式选择一项。
@@ -80,11 +94,12 @@ EOF
 
 mode=''
 change=''
+# Set for every mode: the end of the worktree and the check path reads it.
+report_ignored=false
 case "${1:-}" in
     worktree)
       [[ $# == 1 || ( $# == 2 && "$2" == --ignored ) ]] || refuse 'worktree takes no argument other than --ignored'
       mode=candidate
-      report_ignored=false
       [[ $# == 1 ]] || report_ignored=true
       ;;
     --check)
@@ -194,6 +209,18 @@ if [[ "$mode" == candidate || "$mode" == check ]]; then
     keep_reachable "$tree"
   fi
   echo "$tree"
+  # Beside a snapshot, on standard error: the active changes whose latest
+  # records cite another candidate. Nothing when they all cite this one.
+  # stdout stays the one line callers parse.
+  if [[ "$mode" == candidate && "${FIREFLY_SNAPSHOT_HOOK:-}" != off ]]; then
+    if command -v node >/dev/null 2>&1; then
+      # The folder of this script, resolved: open.mjs sits beside it however
+      # the script was named on the command line.
+      node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/open.mjs" --hook snapshot --candidate "$tree" >&2 || true
+    else
+      echo "open: unavailable: node is not on PATH" >&2
+    fi
+  fi
   if $report_ignored; then
     # On the candidate's own terms: what it leaves out besides openspec/ and
     # the ledger workspace, whose self-ignoring .gitignore is not an

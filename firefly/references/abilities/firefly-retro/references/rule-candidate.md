@@ -17,9 +17,10 @@ A candidate stated without one of the five is returned to its author, not record
 ## The ## Retro rules rows
 
 - `## Retro rules` lives in `.superpowers/sdd/progress.md`. It is appended by hand — the recorder has no subcommand for it — and never rewritten. firefly-retro appends the rows of the candidates it produced; the controller appends the rest.
-- A candidate's row carries: the candidate id, the five fields, the shadow and held-out results that support it, and its version, from v1.
-- **Approval and activation are two records.** The approval of the improvement proposal records the candidate. Activation is a separate approval; its row names who approved it and the version that takes effect. Until that row exists, the candidate is a proposal, not a rule.
-- **After activation**, the version and the rollback basis stay on record. Withdrawal appends a row citing the withdrawal condition as observed; it edits no earlier row.
+- A candidate's row opens `recorded <id>` and carries: the five fields, the shadow and held-out results that support it, and its version, from v1.
+- **Approval and activation are two records.** The approval of the improvement proposal records the candidate. Activation is a separate approval; its row opens `activated <id>` and names who approved it and the version that takes effect. The five fields stay on the `recorded <id>` row and are not repeated; a brief that carries the rule carries that row. Until the activating row exists, the candidate is a proposal, not a rule.
+- **After activation**, the version and the rollback basis stay on record. Withdrawal appends a row that opens `withdrawn <id>` and cites the withdrawal condition as observed; it edits no earlier row.
+- **Every row opens with one of three words and the candidate id**, so a reader who is not its author tells the rows apart: `recorded <id>`, `activated <id>`, `withdrawn <id>`. `firefly open` reads the section this way and lists the rules that stand activated; a line that opens with none of the three is counted unreadable, and nothing is guessed from it.
 
 ## Adoption rules
 

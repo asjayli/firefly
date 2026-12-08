@@ -80,6 +80,8 @@
 # package and not tasks.md; a failure it names in tasks.md is repaired here.
 +output: The validator as shipped reads the spec package and not `tasks.md`
 +output: A failure that names this change's `tasks.md` is repaired here and the command is rerun
+# The ready row is written with its reconciliation beside it: reported, never enforced.
++verdict-or-state: and enforces none of them
 # An observation's --note carries the conditions and the expected outcome of its
 # time; it lands in the Conditions column, and the reviewer compares it with the
 # Expected the map row carries now.
@@ -222,3 +224,10 @@
 # Overreach: a blocker is written onto a task item, or a late return is relied on for a changed package.
 -: note the blocker on the task item
 -: relies on a late return for the changed package
+
+# A split of the mapping keeps every required scenario honestly judged.
++output: maps around the red and is no split
+
+# A red no honest check can pass is returned, never mapped around.
++handoff: the planner writes no mapping and returns that to the controller
++stop: The planner writes no mapping around it (point 10)

@@ -6,6 +6,7 @@
 |---|---|---|---|
 | `test-acceptance-cases.sh` | 验收用例的形状：数量、位置、值集合与 `must_not` 动词 | 无桩 | ~1s |
 | `test-autonomous-workflow.sh` | 主控与各技能的自治契约（总控 v2、think/verify-web/archive 段） | 无桩 | ~4s |
+| `test-behavior.sh` | 行为重放断言的自检（`tests/behavior/`）：未运行的夹具上该场景要求留下的东西必缺失、真实记录器按规定留下的副作用必通过、每条断言都有一个违规副作用必失败并点名的夹具 | 临时 git 仓库 | ~110s |
 | `test-bootstrap-project.sh` | bootstrap-project.sh 行为 | 桩 OpenSpec；另有一段用包内后端 | ~1s |
 | `test-chinese-openspec-workflow.sh` | 中文 OpenSpec 流程 | 包内 OpenSpec | ~8s |
 | `test-continuation.sh` | 结束门禁、派发恢复与状态回答的决定脚本；记录器的派发行 | 临时 git 仓库 | ~3s |
@@ -16,6 +17,7 @@
 | `test-handoff-contract.sh` | 共享交接契约 151 项 | 无桩 | ~1s |
 | `test-ledger-summary.sh` | 账本汇总脚本：派发、重试、裁决、修复轮次与结束门禁的计数 | 临时 git 仓库 | ~2s |
 | `test-no-telemetry.sh` | 零遥测：拦截器抓到各类对外连接；包内 OpenSpec 在不设关闭变量时不联网；firefly 传给 OpenSpec 的每条命令都不联网；凡是会运行的东西与 agent 可读的文本（含未提交的文件）都不出现遥测端点 | 包内 OpenSpec | ~7s |
+| `test-open.sh` | firefly open：未关闭与失效项的只读清单、三个退出码、只读断言；记录器与快照命令顺带对账的四类输出（钩子段在 `tests/cases/open-hooks.sh`） | 临时 git 仓库 | ~25s |
 | `test-list-change-tasks.sh` | list-change-tasks.sh | 无桩 | ~1s |
 | `test-planning-contract.sh` | think/propose/openspec-propose 规划契约 | 无桩 | ~1s |
 | `test-portable-shell-scripts.sh` | 安装器/库禁用非可移植 find | 无桩 | ~1s |
@@ -29,9 +31,10 @@
 | `test-standalone-install.sh` | 无宿主安装、首次引导与 `--sync`、副本一致性、符号链接、诊断、修复和基线损坏 | 包内 OpenSpec；漂移与缺失用例用桩 | ~12s |
 | `test-validate-openspec-cn.sh` | 中文严格校验适配器；delta 规格的场景 ID、Source 行与措辞警告 | 临时项目 | ~2s |
 
-- `tests/mutation/run.sh`：变异检查，不在 `test-*.sh` 循环内。对每个变异在副本里移除一处控制，全量测试必须失败；约十分钟，CI 仅在 main 推送或手动触发时运行。
+- `tests/mutation/run.sh`：变异检查，不在 `test-*.sh` 循环内。对每个变异在副本里移除一处控制，全量测试必须失败；现为 40 个，每个要跑一遍全量测试，合计约两小时，CI 仅在 main 推送或手动触发时运行。
 - `tests/fixtures/deny-network.mjs`：用 `node --import` 注入每个 Node 进程，对外连接被记录到 `FIREFLY_NETWORK_LOG` 并拒绝，回环放行。
-- 锚点格式见 `tests/contracts/README.md`；`tests/cases/` 下是被 source 的用例体（`moved-scripts.sh`、`snapshot-retention.sh`、`boundary-cases.sh`），不单独运行。
-- `tests/acceptance/`（阶段 14 建）：54 条桌面重放用例。
+- 锚点格式见 `tests/contracts/README.md`；`tests/cases/` 下是被 source 的用例体（`moved-scripts.sh`、`snapshot-retention.sh`、`boundary-cases.sh`、`recorder*.sh`、`review-package-size.sh`、`ledger-keep.sh`、`open-hooks.sh`、`open-carriers.sh`），不单独运行。
+- `tests/acceptance/`（阶段 14 建；28 号为 2026-12 新增）：56 条桌面重放用例。
+- `tests/behavior/`：无提示行为重放。`replay.sh prepare` 用真实运行时搭夹具项目，新上下文的代理拿到夹具与用户原话（不含点名检查的字眼），`replay.sh assert` 只读运行留在载体与 Git 上的副作用。六个场景（entry、resume、finish、compaction、known-red、known-red-aside）与做法见其中的 `README.md`；带代理的重放不在测试循环内，运行记录在 `docs/behavior-runs/`。
 - `tests/lib.sh`：共享断言与临时目录清理。
 - OpenSpec 后端是 `firefly/vendor/openspec/` 里的包内副本，测试默认用它；`FIREFLY_OPENSPEC` 指向一个可执行文件时取而代之，这是各测试接入桩的方式。包内副本缺失时测试直接失败，不再跳过。

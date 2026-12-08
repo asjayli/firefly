@@ -29,8 +29,9 @@ bad_must_not() {
   done
 }
 
+cases=28
 count="$(ls "$ACC"/*.md 2>/dev/null | wc -l)"
-[[ "$count" -eq 27 ]] || { echo "expected 27 acceptance cases, got $count" >&2; exit 1; }
+[[ "$count" -eq "$cases" ]] || { echo "expected $cases acceptance cases, got $count" >&2; exit 1; }
 
 declare -A seen_pos=()
 for f in "$ACC"/*.md; do
@@ -59,9 +60,9 @@ for f in "$ACC"/*.md; do
   [[ -z "$bad" ]] || { echo "$base: bad must_not verb $bad" >&2; exit 1; }
   grep -q '^## Notes$' "$f" || { echo "$base: missing Notes" >&2; exit 1; }
 done
-for p in $(seq -w 1 27); do [[ -n "${seen_pos[$p]:-}" ]] || { echo "missing position $p" >&2; exit 1; }; done
+for p in $(seq -w 1 "$cases"); do [[ -n "${seen_pos[$p]:-}" ]] || { echo "missing position $p" >&2; exit 1; }; done
 
-echo "acceptance cases shape ok (27 files, positions 01-27)"
+echo "acceptance cases shape ok ($cases files, positions 01-$cases)"
 
 # Negative self-check in a temp copy: an APPROVE verdict must be rejected
 # by the same value-set rule this test enforces.
