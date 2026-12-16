@@ -32,14 +32,24 @@
 # the object store under a ref of this working tree, so the ledger can be
 # read back should it be lost or overwritten.
 #
+# Three rows are checked against the records before they are written, and
+# refused with exit 4 when they contradict a record or miss one a delivery
+# owes (record-gate.sh, record-ledger.sh, gate-checks.mjs): a `complete` gate
+# row, a repair round past the repair limit, an implementer dispatch before
+# the failures of the baseline are sorted. A record that cannot be read is
+# never a refusal.
+#
 # Exit codes: 0 recorded; 2 invalid input, nothing written; 3 an ACCEPT that
-# carries a reservation touching required behavior, nothing written.
+# carries a reservation touching required behavior, nothing written; 4 the row
+# contradicts a record on hand or misses one, nothing written.
 
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROG='firefly record'
 EXIT_INVALID=2
 EXIT_INVALID_ACCEPT=3
+# shellcheck disable=SC2034  # read by record-gate.sh and record-ledger.sh
+EXIT_REFUSED=4
 
 VERDICTS=(ACCEPT REVISE RECHECK INSUFFICIENT_EVIDENCE)
 RESULTS=(pass fail unverified not-applicable)
@@ -53,8 +63,8 @@ observe:change scenario check result observer candidate spec implemented-by-obse
 ready:change spec tasks reviewer verdict note
 verdict:change package reviewer role scenarios verdict reservation
 dispatch:change package role agent status reason handle work worktree
-budget:change round scenario progress implementer note
-gate:change global id decision required condition work-ready dispatches note
+budget:change round scenario progress implementer note release
+gate:change global id decision required condition work-ready dispatches note delivery-checks
 '
 
 # Options given on the command line as "name=value"; --reservation and
@@ -183,6 +193,8 @@ source "$SELF_DIR/record-ledger.sh"
 source "$SELF_DIR/record-usage.sh"
 # shellcheck source=record-report.sh
 source "$SELF_DIR/record-report.sh"
+# shellcheck source=record-gate.sh
+source "$SELF_DIR/record-gate.sh"
 
 # ---- main ------------------------------------------------------------------
 
@@ -388,6 +400,14 @@ case "$subcommand" in
         refuse "work and an absolute worktree are required together on a sent dispatch"
       reason="work: $work; worktree: $worktree${reason:+; $reason}"
     fi
+    if [[ "$role" == implementer && "$status" == sent ]]; then
+      # The work item of an implementation or a repair is what the completion
+      # check pairs its task group by, and the baseline is sorted first.
+      [[ -n "$work" ]] || refuse "work is required for an implementer dispatch: the task group number, or repair-<n>"
+      [[ "$work" =~ ^[1-9][0-9]*$ || "$work" =~ ^repair-[1-9][0-9]*$ ]] ||
+        refuse "invalid work: $work (expected the task group number, or repair-<n>)"
+      preflight_guard "$change" "$work"
+    fi
     if [[ "$status" == started || "$status" == returned || "$status" == obsolete ]]; then
       set_ledger_if_any
       if ! ledger_has_dispatch "$package" "$role" "$agent" sent; then
@@ -407,60 +427,22 @@ case "$subcommand" in
     enum progress "$progress" yes no
     may implementer implementer
     [[ -z "$implementer" ]] || file_name implementer "$implementer"
+    # Past the repair limit a round is recorded only with --release naming
+    # where the decision to continue is on record.
+    may release release
+    if [[ -n "$release" && -z "${release//[[:space:]]/}" ]]; then
+      refuse "invalid release: whitespace alone (name where the decision to continue is on record)"
+    fi
+    limit_guard "$change"
     need note note
-    note="change: $change${note:+; $note}"
+    note="change: $change${release:+; released by $release}${note:+; $note}"
     row="| $(cell "$stamp") | $(cell "$round") | $(cell "$scenario") | $(cell "$progress") | $(cell "$implementer") | $(cell "$note") |"
     heading='## Repair budget'
     ;;
   gate)
-    # One row per run of the finish gate: what it was asked, and what it
-    # decided. It is bound to its change, or with --global --id to a mandate
-    # the ledger holds (bind_mandate); the binding opens the note.
-    bind_mandate
-    for option in decision required dispatches; do need "$option" "$option"; done
-    enum decision "$decision" continue-work reconcile-conditions wait escalate complete
-    enum dispatches "$dispatches" clear waiting blocked
-    may note note
-    note="$BINDING${note:+; $note}"
-    required_ids=()
-    IFS=, read -r -a required_ids <<< "$required"
-    [[ ${#required_ids[@]} -gt 0 ]] || refuse "invalid required: $required"
-    for id in ${required_ids[@]+"${required_ids[@]}"}; do
-      [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || refuse "invalid required condition ID: $id"
-    done
-    work_ready=no
-    if [[ -n "$(opt_get work-ready || true)" ]]; then
-      work_ready="$(opt_get work-ready)"
-      enum "work ready" "$work_ready" yes no
-    fi
-    conditions_text=''
-    seen_ids=()
-    for condition in ${CONDITIONS[@]+"${CONDITIONS[@]}"}; do
-      id="${condition%%:*}"
-      rest="${condition#*:}"
-      state="${rest%%:*}"
-      evidence=''
-      [[ "$rest" != *:* ]] || evidence="${rest#*:}"
-      in_set "$id" ${required_ids[@]+"${required_ids[@]}"} || refuse "unknown condition ID: $id"
-      in_set "$id" ${seen_ids[@]+"${seen_ids[@]}"} && refuse "duplicate condition ID: $id"
-      enum "condition status" "$state" ready waiting verified blocked
-      if [[ "$state" == verified || "$state" == waiting ]]; then
-        [[ "$condition" == *:*:* && -n "$evidence" ]] || refuse "evidence is required for a $state condition: $id"
-      fi
-      if [[ "$state" == blocked ]]; then
-        [[ "$condition" == *:*:* && -n "$evidence" ]] ||
-          refuse "a blocked condition names its missing condition and owner: $id"
-      fi
-      seen_ids+=("$id")
-      conditions_text="${conditions_text:+$conditions_text; }$id=$state${evidence:+ (evidence: $evidence)}"
-    done
-    if [[ "$decision" != reconcile-conditions ]]; then
-      for id in ${required_ids[@]+"${required_ids[@]}"}; do
-        in_set "$id" ${seen_ids[@]+"${seen_ids[@]}"} || refuse "missing condition: $id"
-      done
-    fi
-    row="| $(cell "$stamp") | $(cell "$decision") | $(cell "$required") | $(cell "$conditions_text") | $work_ready | $(cell "$dispatches") | $(cell "$note") |"
-    heading='## Finish gates'
+    # One row per run of the finish gate, checked and decided before it is
+    # written (record-gate.sh).
+    gate_row
     ;;
 esac
 
@@ -495,4 +477,9 @@ fi
 # A finish gate reports beside its row: the task items still unticked, and a
 # rework that came back more than once.
 [[ "$subcommand" != gate ]] || report exit_report
+# A verdict that reached the repair limit says so; an observation names an
+# evidence directory Git does not ignore.
+[[ "$subcommand" != verdict ]] || report limit_report
+[[ "$subcommand" != observe ]] || report evidence_report
+[[ "$subcommand" != gate || "$DECIDED_BY_GATE" != yes ]] || printf 'decided by the gate: %s\n' "$decision"
 printf 'recorded %s in %s\n' "$subcommand" "${target#"$repo_root"/}"

@@ -42,3 +42,32 @@ exit_report() {
   if [[ "$BINDING" == mandate:* ]]; then scope=("--mandate=$BINDING_ID"); else scope=("--change=$BINDING_ID"); fi
   report_open --hook gate "--decision=$decision" "${scope[@]}"
 }
+
+# limit_report — after a verdict row is appended: whether the repair limit is
+# reached now (gate-checks.mjs limit). A return that does not stand is
+# recorded as a `failed` dispatch row after its verdict, so the reading is
+# provisional until that row is on record. A limit that cannot be read is said
+# as not checked.
+limit_report() {
+  local kind value
+  command -v node >/dev/null 2>&1 || return 0
+  while IFS=$'\t' read -r kind value; do
+    case "$kind" in
+      limit) echo "$value: a further repair round is recorded only with --release; provisional until a failed dispatch row of a return that does not stand is on record" >&2 ;;
+      unchecked) echo "not checked: $value" >&2 ;;
+    esac
+  done < <(node "$SELF_DIR/gate-checks.mjs" limit "$repo_root" "$change" 2>/dev/null || true)
+}
+
+# evidence_report — after an observation row is appended: the evidence
+# directory of the change where Git does not ignore it, so raw run output can
+# be committed with the change. `firefly new` writes the ignore file; a change
+# that predates it is named and left to its project.
+evidence_report() {
+  local files bytes
+  git -C "$repo_root" check-ignore -q -- "$CHANGE_DIR/evidence/.probe" && return 0
+  [[ -d "$CHANGE_DIR/evidence" ]] || return 0
+  files="$(find "$CHANGE_DIR/evidence" -type f | wc -l | tr -d ' ')"
+  bytes="$(du -sh "$CHANGE_DIR/evidence" 2>/dev/null | cut -f1)"
+  echo "evidence/ is not ignored by Git: $files files, $bytes; raw run output can be committed with the change" >&2
+}

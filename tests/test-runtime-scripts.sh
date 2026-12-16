@@ -352,6 +352,11 @@ source "$ROOT_DIR/tests/cases/boundary-cases.sh"
 
 source "$ROOT_DIR/tests/cases/recorder-guards.sh"
 
+# ---- 6b. the rows the recorder checks against the records ----------------
+
+# Kept in its own file to stay under the 500-line limit.
+source "$ROOT_DIR/tests/cases/gate-guards.sh"
+
 # ---- 7. review-package states its own size --------------------------------
 
 source "$ROOT_DIR/tests/cases/review-package-size.sh"

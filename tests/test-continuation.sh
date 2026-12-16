@@ -85,6 +85,61 @@ required='["local-tests","local-tests"]' reject_finish 'Duplicate required condi
 required='[]' reject_finish 'Expected nonempty required condition IDs' '[]'
 required='["local tests"]' reject_finish 'Expected nonempty required condition IDs' '[]'
 
+# The gate as arguments decides as the gate on standard input does: the
+# recorder holds the inputs of one run as its own options, and a shell cannot
+# hand them over as JSON. The five decisions, input for input.
+gate_args() { node "$decision" --gate --required local-tests,host-resume --dispatches "$1" --work-ready "$2" "${@:3}"; }
+verified=(--condition "local-tests:verified:evidence/local-suite.log" --condition "host-resume:verified:evidence/isolated-reconnect.log")
+assert_eq reconcile-conditions "$(gate_args clear no --condition "local-tests:verified:evidence/local-suite.log")"
+assert_eq continue-work "$(gate_args clear no --condition "local-tests:verified:evidence/local-suite.log" --condition "host-resume:ready")"
+assert_eq continue-work "$(gate_args clear yes "${verified[@]}")"
+assert_eq wait "$(gate_args waiting no "${verified[@]}")"
+assert_eq wait "$(gate_args clear no --condition "local-tests:verified:evidence/local-suite.log" --condition "host-resume:waiting:pipeline run 42")"
+assert_eq escalate "$(gate_args clear no --condition "local-tests:verified:evidence/local-suite.log" --condition "host-resume:blocked:Authenticated isolated host unavailable|host administrator")"
+assert_eq escalate "$(gate_args blocked no "${verified[@]}")"
+assert_eq complete "$(gate_args clear no "${verified[@]}")"
+# The text of a condition is everything after its id and its status: a colon,
+# a semicolon or a line break in it decides as it does on standard input.
+assert_eq complete "$(gate_args clear no --condition "local-tests:verified:e:x;y; z" --condition "host-resume:verified:line one
+line two")"
+assert_eq "$(printf '{"kind":"finish","required":["a"],"conditions":[{"id":"a","status":"verified","evidence":"e:x;y; z"}],"workReady":false,"dispatches":{"status":"clear"}}\n' | node "$decision")" \
+  "$(node "$decision" --gate --required a --dispatches clear --condition "a:verified:e:x;y; z")"
+# A blocked condition names its missing condition and its owner, split at the
+# first `|`; a blocked condition or a dispatch state without its text is read
+# as named on no row, and decides the same.
+gate_single() { node "$decision" --gate --required a --dispatches "${1:-clear}" "${@:2}"; }
+assert_eq escalate "$(gate_single clear --condition "a:blocked:Authenticated isolated host unavailable|host administrator")"
+assert_eq escalate "$(gate_single clear --condition "a:blocked:Authenticated isolated host unavailable|owner one|owner two")"
+assert_eq escalate "$(gate_single clear --condition "a:blocked:Offline")"
+assert_eq escalate "$(gate_single blocked --condition "a:verified:e")"
+assert_eq wait "$(gate_single waiting --condition "a:verified:e")"
+assert_eq complete "$(gate_single clear --condition "a:verified:e")"
+
+# The gate refuses as given what the gate on standard input refuses, with the
+# same message on standard error and exit status 1.
+reject_gate() {
+  local expected_error="$1" output
+  shift
+  if output="$(node "$decision" --gate "$@" 2>&1)"; then
+    echo "expected gate arguments to be rejected, got: $output" >&2
+    exit 1
+  fi
+  assert_eq "firefly continuation: $expected_error" "$output"
+}
+reject_gate 'Expected --required <id,id,...> and --dispatches <clear|waiting|blocked>' --dispatches clear
+reject_gate 'Expected --required <id,id,...> and --dispatches <clear|waiting|blocked>' --required a
+reject_gate 'Expected --required <id,id,...> and --dispatches <clear|waiting|blocked>' --required a --dispatches 'done'
+reject_gate 'Expected --work-ready <yes|no>' --required a --dispatches clear --work-ready maybe
+reject_gate 'Duplicate required condition ID' --required a,a --dispatches clear
+reject_gate 'Expected nonempty required condition IDs' --required '' --dispatches clear
+reject_gate 'Unknown condition ID: other' --required a --dispatches clear --condition "other:verified:e"
+reject_gate 'Duplicate condition ID: a' --required a --dispatches clear --condition "a:verified:e" --condition "a:ready"
+reject_gate 'Invalid status for a' --required a --dispatches clear --condition "a:complete"
+reject_gate 'Missing evidence reference for a' --required a --dispatches clear --condition "a:verified:"
+reject_gate 'Missing blocker reason or owner for a' --required a --dispatches clear --condition "a:blocked:"
+reject_gate 'Missing blocker reason or owner for a' --required a --dispatches clear --condition "a:blocked:|host administrator"
+echo "ok continuation: the gate as arguments decides the five decisions as the gate on standard input does"
+
 # A status question is answered as its reverse: the count, then every required
 # condition that is not verified, then the task items still unticked, then
 # what is still running. The input is the finish gate's, with what the answer
@@ -233,18 +288,29 @@ git -C "$FIREFLY_TMP_DIR" init -q
     exit 1
   fi
   worker=(dispatch --change sample --package sample@task.1.abc --role implementer --agent worker-a)
-  if "$record" "${worker[@]}" --status sent --work 'task 1' --worktree relative; then
+  # An implementer names its task group as its work item, and is dispatched
+  # once the Preflight section states the classification of the baseline.
+  printf '\n## Preflight\n\n- **Classification**: clean\n' >> "$ledger"
+  if "$record" "${worker[@]}" --status sent --worktree "$FIREFLY_TMP_DIR"; then
+    echo 'an implementer dispatch names its work item' >&2
+    exit 1
+  fi
+  if "$record" "${worker[@]}" --status sent --work 'task 1' --worktree "$FIREFLY_TMP_DIR"; then
+    echo 'the work item of an implementation is the task group number' >&2
+    exit 1
+  fi
+  if "$record" "${worker[@]}" --status sent --work 1 --worktree relative; then
     echo 'worker dispatch requires an absolute worktree' >&2
     exit 1
   fi
-  if "$record" "${worker[@]}" --status started --handle host-worker-1 --work 'task 1' --worktree "$FIREFLY_TMP_DIR"; then
+  if "$record" "${worker[@]}" --status started --handle host-worker-1 --work 1 --worktree "$FIREFLY_TMP_DIR"; then
     echo 'worker location belongs on the sent row' >&2
     exit 1
   fi
-  "$record" "${worker[@]}" --status sent --work 'task 1' --worktree "$FIREFLY_TMP_DIR"
+  "$record" "${worker[@]}" --status sent --work 1 --worktree "$FIREFLY_TMP_DIR"
   "$record" "${worker[@]}" --status started --handle host-worker-1
   "$record" "${worker[@]}" --status returned
-  assert_contains "$ledger" "| implementer | worker-a | sent | work: task 1; worktree: $FIREFLY_TMP_DIR |"
+  assert_contains "$ledger" "| implementer | worker-a | sent | work: 1; worktree: $FIREFLY_TMP_DIR |"
   assert_contains "$ledger" '| implementer | worker-a | started | host handle: host-worker-1 |'
   assert_contains "$ledger" '| implementer | worker-a | returned |'
 

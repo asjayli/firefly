@@ -115,8 +115,12 @@ test_record() {
 
   # A verdict follows the sent dispatch of the same package, role and name.
   "$RECORD" dispatch --change c1 --package pkg-a --role reviewer --agent rev1 --status sent --reason "review of pkg-a" > /dev/null
+  # A verifier and an implementer too. An implementer names its task group,
+  # and is dispatched once the Preflight section of the progress record states
+  # the classification of the baseline.
+  printf '\n## Preflight\n\n- **Classification**: clean\n' >> "$ledger"
   "$RECORD" dispatch --change c1 --package pkg-b --role verifier --agent rev2 --status sent > /dev/null
-  "$RECORD" dispatch --change c1 --package pkg-c --role implementer --agent rev3 --status sent > /dev/null
+  "$RECORD" dispatch --change c1 --package pkg-c --role implementer --agent rev3 --status sent --work 1 --worktree "$PWD" > /dev/null
   "$RECORD" verdict --change c1 --package pkg-a --reviewer rev1 --role reviewer --scenarios "S-1,S-2" --verdict REVISE \
     --reservation "unverified-item:file content not checked:touches-required=yes" \
     --reservation "non-blocking-finding:two status maps:touches-required=no" > /dev/null

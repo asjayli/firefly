@@ -140,6 +140,10 @@ ledger="$repo/.superpowers/sdd/progress.md"
   has "$one" 'repair budget: 4 rounds, 2 with progress, 2 without; longest run without progress: 2'
   has "$one" 'finish gates: escalate 1'
   has "$one" 'retro signal (repeated rework): yes; packages revised: 2'
+  # Two packages carry a REVISE that stands and none an ACCEPT, and never
+  # three rounds in a row without progress: the repair limit is not reached.
+  # The first reviewer's REVISE stands: the failed row is another name's.
+  has "$one" 'repair limit: 2 of 3 packages revised, none accepted'
   has "$one" 'written before rows were bound to a change: 0 repair round(s), 1 finish gate(s)'
   has "$one" 'mandates: 0'
   two="$("${SUMMARY[@]}" --change c2)"
@@ -147,19 +151,30 @@ ledger="$repo/.superpowers/sdd/progress.md"
   has "$two" 'verdicts: ACCEPT 1'
   has "$two" 'finish gates: complete 1'
   has "$two" 'retro signal (repeated rework): no; packages revised: 0'
+  has "$two" 'repair limit: 0 of 3 packages revised, none accepted'
   has "$two" 'mandates: 1'
   # Revised once, and never twice in a row without progress: no signal.
   three="$("${SUMMARY[@]}" --change c3)"
   has "$three" 'retro signal (repeated rework): no; packages revised: 1'
+  has "$three" 'repair limit: 1 of 3 packages revised, none accepted'
   has "$three" 'repair budget: 3 rounds, 2 with progress, 1 without; longest run without progress: 1'
   has "$three" 'finish gates: wait 1'
   none="$("${SUMMARY[@]}" --change c4)"
   has "$none" 'mandates: 0'
   has "$none" 'retro signal (repeated rework): no; packages revised: 0'
+  has "$none" 'repair limit: 0 of 3 packages revised, none accepted'
   # Without --change every mandate of the tree is counted, as before.
   whole="$("${SUMMARY[@]}")"
   has "$whole" 'dispatches: 7 sent, 2 returned, 1 failed, 0 obsolete, 4 open; retries of a slot: 1'
   has "$whole" 'retro signal (repeated rework): yes; packages revised: 3'
+  # Over the whole tree three packages carry a REVISE that stands and none an
+  # ACCEPT: the limit is reached at the third such row, and no repair round
+  # released it.
+  if ! grep -qE '^repair limit: reached [0-9T:+-]+, not released \(3 packages revised, none accepted\)$' <<< "$whole"; then
+    echo "FAIL: the repair limit of the whole tree is not reported as reached:" >&2
+    grep '^repair limit:' <<< "$whole" >&2 || true
+    exit 1
+  fi
   # A row written before rows were bound is named without --change too: it is
   # in the counts there, and a retro reading 0 unbound would read none.
   has "$whole" 'of them, written before rows were bound to a change: 0 repair round(s), 1 finish gate(s)'
@@ -174,7 +189,38 @@ ledger="$repo/.superpowers/sdd/progress.md"
     check("c2", s.change); check(false, s.rework.signal); check(0, s.rework.revisedPackages);
     check(1, s.mandates); check(0, s.unbound.budget); check(1, s.unbound.gates); check(1, s.finishGates.complete);
     check(1, whole.unbound.gates); check(0, whole.unbound.budget);
+    check(true, whole.repairLimit.reached); check(3, whole.repairLimit.revised); check("packages", whole.repairLimit.by);
+    check("", whole.repairLimit.released); check(false, s.repairLimit.reached); check(0, s.repairLimit.revised);
+    check(true, whole.repairLimit.at.length > 0);
   ' "$FIREFLY_TMP_DIR/one.json" "$FIREFLY_TMP_DIR/whole.json"
+
+  # A joint review judges the packages, not a candidate: its REVISE counts
+  # for the retro signal and does not count for the repair limit. A REVISE
+  # refuted by evidence (a failed dispatch row of the same name follows it)
+  # counts for neither the limit nor the third package.
+  for other in c5 c6; do
+    mkdir -p "$repo/openspec/changes/$other/specs" "$repo/openspec/changes/$other/evidence"
+    cp "$repo/$change/specs/spec.md" "$repo/openspec/changes/$other/specs/spec.md"
+    printf 'evidence line\n' > "$repo/openspec/changes/$other/evidence/e1.txt"
+  done
+  "$record" dispatch --change c5 --package c5@ready.abc.def --role reviewer --agent joint --status sent > /dev/null
+  "$record" verdict --change c5 --package c5@ready.abc.def --reviewer joint --role reviewer --scenarios S-1 --verdict REVISE > /dev/null
+  "$record" dispatch --change c6 --package c6@ggg.666.1 --role reviewer --agent rev-g --status sent > /dev/null
+  "$record" verdict --change c6 --package c6@ggg.666.1 --reviewer rev-g --role reviewer --scenarios S-1 --verdict REVISE > /dev/null
+  "$record" dispatch --change c6 --package c6@ggg.666.1 --role reviewer --agent rev-g --status failed --reason "host lost" > /dev/null
+  joint="$("${SUMMARY[@]}" --change c5)"
+  has "$joint" 'retro signal (repeated rework): no; packages revised: 1'
+  has "$joint" 'repair limit: 0 of 3 packages revised, none accepted'
+  refuted="$("${SUMMARY[@]}" --change c6)"
+  has "$refuted" 'retro signal (repeated rework): no; packages revised: 1'
+  has "$refuted" 'repair limit: 0 of 3 packages revised, none accepted'
+  "${SUMMARY[@]}" --json --change c6 > "$FIREFLY_TMP_DIR/refuted.json"
+  node -e '
+    const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const check = (want, got) => { if (want !== got) { console.error(`FAIL: expected ${want}, got ${got}`); process.exit(1); } };
+    check(1, s.rework.revisedPackages); check(1, s.repairLimit.refuted); check(0, s.repairLimit.revised); check(false, s.repairLimit.reached);
+  ' "$FIREFLY_TMP_DIR/refuted.json"
+  echo "ok ledger-summary: the repair limit is read apart from the retro signal"
 )
 
 # 3. A ledger that is not there, a tree that is not a repository.

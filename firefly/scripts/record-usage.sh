@@ -24,13 +24,13 @@ Subcommands:
            [--reservation "<kind>:<text>:touches-required=<yes|no>"]...
   dispatch --change <id> --package <package identity> --role <role> --agent <name>
            --status <sent|started|returned|failed|obsolete> [--handle <id>] [--reason <text>]
-           [--work <task-or-check-id> --worktree <absolute-path>]
+           [--work <N>|repair-<n> --worktree <absolute-path>]
   budget   --change <id> --round <n> --scenario <S-xxx> --progress <yes|no>
-           [--implementer <name>] --note <text>
-  gate     (--change <id> | --global --id <mandate id>) --decision <value>
+           [--implementer <name>] [--release <text>] --note <text>
+  gate     (--change <id> | --global --id <mandate id>) [--decision <value>]
            --required <id,id,...> --dispatches <clear|waiting|blocked>
            [--condition "<id>:<status>[:<evidence>]"]... [--work-ready <yes|no>]
-           [--note <text>]
+           [--delivery-checks off] [--note <text>]
 
 Values:
   verdict                   ACCEPT | REVISE | RECHECK | INSUFFICIENT_EVIDENCE
@@ -39,6 +39,12 @@ Values:
   reservation kind          unverified-item | uncovered-input | non-blocking-finding
   gate decision             continue-work | reconcile-conditions | wait | escalate | complete
   gate condition status     ready | waiting | verified | blocked
+  dispatch --work           the work item of an implementer's sent row, required
+                            on it: a task group number, or repair-<n>
+  budget --release          where the decision to continue past the repair
+                            limit is on record
+  gate --delivery-checks    off, the only value: a completion recorded without
+                            the check against the records, which the row says
   observe --note            required: the conditions observed under (environment,
                             inputs, viewport), the expected outcome the scenario
                             map row named, and the check it named. A blocked
@@ -56,6 +62,49 @@ writes it from the id it validated, so `firefly open` can tell open work from
 closed. The gate of a mandate without a change is recorded with
 `--global --id <mandate id>`, which the ledger's `## Mandates` must already hold.
 
+The finish gate decides its own row. `--decision` may be left out: the row
+then carries what the gate decides for the inputs given. A decision given is
+refused when it is not what the gate decides for them. The decision needs
+node; where node is not on PATH it is required as given and is not compared.
+
+Three rows are checked against the records before they are written, and
+refused with exit 4 when they contradict a record or miss one a delivery owes
+(a record that cannot be read is never a refusal: the row says `unchecked`):
+  - dispatch, the sent row of an implementer, before any task group is started:
+    the `## Preflight` section of the progress ledger is on record and states
+    one of its four classifications (a section that is missing, or states
+    `none (<what is missing>)`, is refused: the baseline is recorded first);
+    an `unrelated-red` has a disposition for every red command of the baseline
+    — accepted as known-red with its minutes, or `fixed by task group <N>` for
+    a task group that maps no scenario, which is dispatched first and is the
+    `--work` of that dispatch
+  - budget, a repair round past the repair limit (three packages revised, none
+    accepted) without `--release`
+  - gate, a `complete` decision bound to a change: every task item of the task
+    package is ticked; every task group with a ticked item has an implementer
+    `sent` row; every row of the scenario map is observed on the current
+    candidate under the current spec version, none missing, stale or failed;
+    a verdict of a candidate review is on record, its latest one is ACCEPT and
+    still holds on the candidate; the Preflight section refuses nothing; no
+    dispatch is open while the row says clear; every verifier whose observation
+    stands on the candidate has its `sent` row
+A change without a task package is checked against nothing: its receipt says
+`complete: unchecked — no task package`. Any other decision is written as
+asked. What a completion would be refused for now is said on standard error,
+three lines at most, the repair limit being a line of its own; a completion
+that passed prints its receipt there. `--delivery-checks off` records a
+completion unchecked, says so on the row, and `firefly open` shows the change
+as closed with the delivery checks off. Where node is not on PATH, a
+`complete` decision is refused with exit 2 and every other decision is
+recorded, with a line saying that it was not checked.
+
+After a verdict that reaches the repair limit, the limit is said on standard
+error: a further repair round is then recorded only with `--release`. The
+reading is provisional until a return that does not stand has its `failed`
+dispatch row. After an observation, an evidence directory that Git does not
+ignore is named on standard error: `firefly new` opens the directory with an
+ignore file, so raw run output stays out of Git.
+
 Rejected with exit 2:
   - a value outside its list; an observer of the wrong form
   - a required option missing or empty; an option the subcommand does not take;
@@ -63,11 +112,16 @@ Rejected with exit 2:
   - observe: pass or fail without --evidence naming a non-empty regular file,
     relative to the repository root or absolute; not-applicable without --rule;
     a scenario not written S-<number> or absent from the change's specs
+  - dispatch: an implementer's sent row without --work, or with a --work that
+    is not a task group number or repair-<n>; --work without an absolute
+    --worktree or the other way round, or either on a row that is not sent
   - dispatch or verdict: no `sent` row for the same package, role and name
-  - gate: --id given with --change (an id names a mandate and goes with
-    --global); a condition outside --required; a required ID without a condition
-    unless the decision is reconcile-conditions; verified or waiting without
-    evidence; blocked without its missing condition and owner
+  - gate: --decision not what the gate decides for the inputs; --id given with
+    --change (an id names a mandate and goes with --global); a condition
+    outside --required; a required ID without a condition unless the decision
+    is reconcile-conditions; verified or waiting without evidence; blocked
+    without its missing condition and owner; --delivery-checks with a value
+    other than off
   - gate --global and mandate --global: an id that is not one word (a letter or
     digit, then letters, digits and . _ : @ +); gate --global: --change and
     --global together, or an id the ledger's ## Mandates does not hold
@@ -76,6 +130,7 @@ Rejected with exit 2:
   - a --change without a directory openspec/changes/<id>; not inside a Git repository
   - a --round that is not a positive integer
   - a --reservation not of the form <kind>:<text>:touches-required=<yes|no>
+  - budget: a --release that is whitespace alone
   - a package identity, reviewer, agent, implementer or observer name that
     cannot go into a file name (a letter or digit, then letters, digits,
     . _ : @ + -)

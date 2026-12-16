@@ -109,12 +109,13 @@
 # behind no other open blocker, a promise a group depends on observed on the target
 # baseline, the current spec version in every row, a scope no wider than the
 # scenarios and their checks need, every external side effect declared in a fixed
-# form, and no placeholder. A missing required mapping goes back to planning. A
-# capture task group of its own is the one task group with no row of the map.
+# form, and no placeholder. A missing required mapping goes back to planning.
+# A capture task group of its own is a task group with no row of the map, as
+# is a task group built to repair an existing failure of the baseline.
 +output: A package that lacks any required mapping returns to planning
 +output: Every task traces to a scenario whose source is `user-words` or `owner-confirmed`
 +output: Nothing is planned for the scope behind any other open blocker
-+output: The one task group without a row is a capture task group of its own
++output: A task group without a row is a capture task group of its own
 +output: it serves a non-replayable row and has no scenario of its own
 +output: Every row of the map has its observation at `integrated`; a group that another group depends on has the check of the promise it provides observed at `task` as well
 +output: Every row's `Spec version` is the version step 1 printed

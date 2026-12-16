@@ -49,6 +49,22 @@ assert_contains() {
   # Known-red stays visible in the final report.
   assert_contains "$implement" "known-red"
   assert_contains "$implement" "stays visible in the final report"
+  # The classification line and the dispositions are read by the recorder
+  # before an implementer is dispatched: none of the four words refuses.
+  assert_contains "$implement" '`none (<what is missing>)` when a baseline command cannot run at all'
+  assert_contains "$implement" 'refuses the dispatch with exit 4 until the baseline is run again and the section states one'
+  assert_contains "$implement" 'accepted as known-red, minutes <path>'
+  # An environment fault is repaired in the environment, never in the candidate.
+  assert_contains "$implement" 'Repair the environment, never the candidate.'
+  assert_contains "$implement" 'report it as an environmental blocker at once, with its unlock options'
+  # A repair made while the requester is not there is a recorded deviation:
+  # its own task group, the note before the dispatch, that group first.
+  assert_contains "$implement" 'When the requester is not there and no widened mandate is on record, the controller may repair the failure first, and the repair is a recorded deviation, not an authorization'
+  assert_contains "$implement" 'fixed by task group <N>'
+  assert_contains "$implement" 'and that task group is dispatched first, the `--work` of its implementer `sent` row being `<N>`'
+  assert_contains "$implement" 'it does not make a repair mixed into another task group allowed'
+  # The stop that stays: a task group that maps a scenario, or a requester there to decide.
+  assert_contains "$implement" 'Never repaired inside a task group that maps a spec scenario, and never before the requester has decided while the requester is there'
 
 }
 

@@ -173,16 +173,30 @@ spec_i="$(pkg --spec import)"
 "$RECORD" verdict --change export --package "export@$c12.1" --reviewer rev9 --role reviewer --scenarios S-001 --verdict ACCEPT > /dev/null 2>&1
 mkdir -p "openspec/changes/export/evidence/$c12/1"
 printf -- '- Candidate snapshot: %s\n- Spec version: %s\n- Task package version: %s\n' "$cand" "$spec_e" "$tasks_e" > "openspec/changes/export/evidence/$c12/1/brief.md"
-# The finish gate of `export` runs while its items are still unticked: the
-# row is written, and the gate says what it leaves. Its standard output stays
-# the recorder's one line. It runs a second after the mandate: rows carry
-# the second only, and a mandate in the second of the gate is read as after it.
+# The finish gate of `export` runs while its items are still unticked. With
+# the delivery checks on the row is refused and nothing is written: what a
+# completion owes is on record first. It is recorded with the checks off, and
+# the gate says what it leaves. Its standard output stays the recorder's one
+# line. It runs a second after the mandate: rows carry the second only, and a
+# mandate in the second of the gate is read as after it.
 sleep 1
-out="$("$RECORD" gate --change export --decision complete --required accepted --dispatches clear --condition "accepted:verified:progress.md#export@$c12.1" 2> "$err")"
+gate_export=(gate --change export --decision complete --required accepted --dispatches clear --condition "accepted:verified:progress.md#export@$c12.1")
+status=0
+"$RECORD" "${gate_export[@]}" > "$FIREFLY_TMP_DIR/refused.out" 2> "$err" || status=$?
+assert_eq 4 "$status"
+assert_eq '' "$(cat "$FIREFLY_TMP_DIR/refused.out")"
+assert_contains "$err" 'firefly record: unticked: 2 task item(s) of change export'
+if grep -q 'decision complete.*export@' "$ledger"; then echo "FAIL: a refused finish gate was written" >&2; exit 1; fi
+out="$("$RECORD" "${gate_export[@]}" --delivery-checks off 2> "$err")"
 assert_eq 'recorded gate in .superpowers/sdd/progress.md' "$out"
 assert_contains "$err" 'gate: export decision=complete unticked=2 — a completion with 2 task item(s) unticked retro-signal=no'
 sed -i 's/^- \[ \]/- [x]/' openspec/changes/export/tasks.md
 "$RECORD" mandate --change import --id import-delivery --objective "Deliver import" --effects "edit src/" --terminal "accepted candidate" > /dev/null 2>&1
+# The Preflight section of the ledger, and the implementer's dispatch of the
+# one task group of `import`: a completion is checked against both.
+printf '\n## Preflight\n\n- **Classification**: clean\n- B1: `cat src/a.txt` — exit 0\n' >> "$ledger"
+"$RECORD" dispatch --change import --package "import@$c12.1" --role implementer --agent dan --status sent --work 1 --worktree "$repo" > /dev/null 2>&1
+"$RECORD" dispatch --change import --package "import@$c12.1" --role implementer --agent dan --status returned > /dev/null 2>&1
 # Two packages of `import` were revised; the first reviewer's dispatch was never closed.
 "$RECORD" dispatch --change import --package import@aaaaaaaaaaaa.1 --role reviewer --agent rev1 --status sent > /dev/null 2>&1
 "$RECORD" verdict --change import --package import@aaaaaaaaaaaa.1 --reviewer rev1 --role reviewer --scenarios S-001 --verdict REVISE > /dev/null 2>&1
@@ -280,10 +294,14 @@ assert_contains "$output" 'closed mandates: inv-1, inv-2'
 assert_contains "$output" 'closed changes: export, import'
 # A retro is signalled for a change that came back more than once, closed or not.
 assert_contains "$output" 'retro signal: change import came back more than once (2 package(s) revised, 0 repair round(s), 0 without progress) and no retro.md records a retro'
-# `all` gives a closed change its line, as an open one has its.
+# `all` gives a closed change its line, as an open one has its. The line ends
+# with what the records hold of the delivery: a completion recorded with the
+# delivery checks off says so, and its task group has no implementer row on
+# record — read, not judged; `import` was implemented by a dispatched
+# implementer, and its limit counts the two packages no acceptance holds.
 capture "$FIREFLY" open --root "$repo" all
-assert_contains "$output" 'change export: closed — nothing open | mandate=closed unticked=0 ready=none coverage=pass:1,fail:0,unverified:0,not-applicable:0,missing:0,stale:0 dispatches_open=0 verdict=ACCEPT@1 gate=complete retro_signal=no'
-assert_contains "$output" 'change import: closed — nothing open | mandate=closed unticked=0 ready=none coverage=pass:1,fail:0,unverified:0,not-applicable:0,missing:0,stale:0 dispatches_open=0 verdict=ACCEPT@3 gate=complete retro_signal=yes'
+assert_contains "$output" 'change export: closed with the delivery checks off — nothing open | mandate=closed unticked=0 ready=none coverage=pass:1,fail:0,unverified:0,not-applicable:0,missing:0,stale:0 dispatches_open=0 verdict=ACCEPT@1 gate=complete retro_signal=no implementer_rows=0/1 controller_implemented=0 verifier_dispatches=0/0 preflight=clean repair_limit=0 of 3 packages revised, none accepted'
+assert_contains "$output" 'change import: closed — nothing open | mandate=closed unticked=0 ready=none coverage=pass:1,fail:0,unverified:0,not-applicable:0,missing:0,stale:0 dispatches_open=0 verdict=ACCEPT@3 gate=complete retro_signal=yes implementer_rows=1/1 controller_implemented=0 verifier_dispatches=0/0 preflight=clean repair_limit=2 of 3 packages revised, none accepted'
 assert_not_contains "$output" 'closed changes:'
 # With the unreadable line gone, nothing is open, lapsed or unreadable: exit 0.
 sed -i '/^- a note that is neither$/d' "$ledger"

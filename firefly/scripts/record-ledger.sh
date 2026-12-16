@@ -94,3 +94,54 @@ ledger_has_dispatch() {
   done < <(ledger_rows '## Review dispatches')
   return 1
 }
+
+# checked <args of gate-checks.mjs...> — what gate-checks.mjs reads, or the
+# empty output when the check cannot be made for want of node, which is then
+# said on standard error: a row other than a completion is recorded all the
+# same. Its output is refused as invalid input when the records cannot be read.
+checked() {
+  CHECKED=''
+  if ! command -v node >/dev/null 2>&1; then
+    echo "not checked: node is not on PATH" >&2
+    return 0
+  fi
+  CHECKED="$(node "$SELF_DIR/gate-checks.mjs" "$@" 2>&1)" ||
+    refuse "the records cannot be checked: ${CHECKED//$'\n'/ }"
+}
+
+# preflight_guard <change> <work> — before an implementer `sent` row is
+# appended: the Preflight section has to be on record and to state one of the
+# four classifications, and an `unrelated-red` needs a disposition for every
+# red command of the baseline (gate-checks.mjs preflight). A row that misses
+# that is refused with exit 4: the failures of the baseline are sorted before
+# any task group is dispatched, not after.
+preflight_guard() {
+  local kind value
+  local -a reasons=()
+  checked preflight "$repo_root" "$1" --work "$2"
+  while IFS=$'\t' read -r kind value; do
+    if [[ "$kind" == refuse ]]; then reasons+=("$value"); fi
+  done <<< "$CHECKED"
+  if [[ ${#reasons[@]} -gt 0 ]]; then
+    for value in "${reasons[@]}"; do echo "$PROG: $value" >&2; done
+    exit "$EXIT_REFUSED"
+  fi
+}
+
+# limit_guard <change> — before a repair round is appended: past the repair
+# limit a round is recorded only with --release (gate-checks.mjs limit), and
+# the row is refused with exit 4 without it. A limit that cannot be read, from
+# a table of the ledger that cannot be read, stops nothing and is said.
+limit_guard() {
+  local kind value
+  [[ -z "$release" ]] || return 0
+  checked limit "$repo_root" "$1"
+  while IFS=$'\t' read -r kind value; do
+    case "$kind" in
+      unchecked) echo "$PROG: not checked: $value" >&2 ;;
+      limit)
+        echo "$PROG: $value: round $round is past the repair limit and needs --release naming where the decision to continue is on record" >&2
+        exit "$EXIT_REFUSED" ;;
+    esac
+  done <<< "$CHECKED"
+}

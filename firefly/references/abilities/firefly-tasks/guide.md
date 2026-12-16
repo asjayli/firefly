@@ -213,7 +213,7 @@ The `Verifier` cell of a row is `implementer` or `verifier`. The observation dec
 
 The joint decision checks a task package for failure branches, cycles, non-replayable items and integrated assertions, and walks the map in both directions: from each scenario to its task and observation, and from each task back to the promise that authorizes it. A package that lacks any required mapping returns to planning, never to be filled in afterwards as "tested". Make sure of each point before the handover:
 
-1. Every required scenario, with each check and failure branch, has a row; every task lists, under `Scenarios:`, exactly the rows of the map that name it. The one task group without a row is a capture task group of its own.
+1. Every required scenario, with each check and failure branch, has a row; every task lists, under `Scenarios:`, exactly the rows of the map that name it. A task group without a row is a capture task group of its own, or a task group built to repair an existing failure of the baseline while the requester is not there (`firefly-implement`, its Preflight section): one per kind of failure, and never a repair mixed into a task group that has a row.
 2. Every task traces to a scenario whose source is `user-words` or `owner-confirmed`, or to an inferred scenario the return lists for confirmation ("Handoffs"). Nothing is planned for the scope behind any other open blocker. A capture task group of its own is the exception: it serves a non-replayable row and has no scenario of its own.
 3. The dependency edges are acyclic.
 4. Each non-replayable row names its substitute observation and its evidence. The pre-migration sample is captured outside the migration task, and the migration task depends on where it is captured.

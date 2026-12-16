@@ -73,6 +73,26 @@ mkdir -p "$project" "$FIREFLY_TMP_DIR/home"
   (cd openspec && "$runtime" list --json) > changes.json
   assert_file_contains changes.json '"chinese-export"'
   test ! -e "$change/tasks.md"
+  # A change opens with its evidence directory ignored by Git: raw run output
+  # stays local, and the records a review reads are kept.
+  assert_file_contains "$change/evidence/.gitignore" '!brief.md'
+  assert_file_contains "$change/evidence/.gitignore" '!verdict-*.md'
+  assert_file_contains "$change/evidence/.gitignore" '!package.diff'
+  # Read as Git reads it, in a repository of its own so the project stays as
+  # the backend left it: raw run output is ignored, a record a review reads
+  # is not.
+  mkdir -p "$FIREFLY_TMP_DIR/ignore"
+  cp -R "$change/evidence" "$FIREFLY_TMP_DIR/ignore/evidence"
+  printf 'x\n' > "$FIREFLY_TMP_DIR/ignore/evidence/run.log"
+  printf 'x\n' > "$FIREFLY_TMP_DIR/ignore/evidence/brief.md"
+  (
+    cd "$FIREFLY_TMP_DIR/ignore" && git init -q
+    git check-ignore -q evidence/run.log || { echo 'raw run output under evidence/ must be ignored by Git' >&2; exit 1; }
+    if git check-ignore -q evidence/brief.md; then
+      echo 'the brief of a package generation must not be ignored by Git' >&2
+      exit 1
+    fi
+  )
   if unready="$("$runtime" validate all 2>&1)"; then
     echo 'full validation must report an unfinished scaffold' >&2
     exit 1

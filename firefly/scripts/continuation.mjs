@@ -220,8 +220,47 @@ function decide(input) {
   throw new Error('Expected finish, status, dispatch, recheck or blocked-path inputs');
 }
 
+// ---- the finish gate as arguments ------------------------------------------
+// The recorder holds the inputs of one finish-gate run as its own options, and
+// a shell cannot hand them over as JSON. `--gate` takes them as the recorder
+// validated them and decides by the same function:
+//   --gate --required <id,id,...> --dispatches <clear|waiting|blocked>
+//         [--work-ready <yes|no>] [--condition "<id>:<status>[:<text>]"]...
+// The text of a verified or a waiting condition is its evidence. The text of
+// a blocked condition is `<missing condition>|<owner>`. A waiting or a blocked
+// dispatch state is read with the phrase `not named on the row`: the row
+// carries the state alone, and the decision depends on the states.
+
+const NOT_NAMED = 'not named on the row';
+
+function gateFrom(args) {
+  const named = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const required = named('--required');
+  const dispatches = named('--dispatches');
+  const workReady = named('--work-ready') ?? 'no';
+  if (typeof required !== 'string' || !['clear', 'waiting', 'blocked'].includes(dispatches)) {
+    throw new Error('Expected --required <id,id,...> and --dispatches <clear|waiting|blocked>');
+  }
+  if (!['yes', 'no'].includes(workReady)) throw new Error('Expected --work-ready <yes|no>');
+  const conditions = [];
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] !== '--condition') continue;
+    const [id, status, ...text] = String(args[index + 1]).split(':');
+    const evidence = text.join(':');
+    // Everything after the id and the status is the text, colons included.
+    conditions.push(status === 'blocked'
+      ? { id, status, reason: evidence.split('|')[0], owner: evidence.includes('|') ? evidence.slice(evidence.indexOf('|') + 1) : NOT_NAMED }
+      : { id, status, evidence });
+  }
+  const dispatch = { status: dispatches };
+  if (dispatches === 'waiting') dispatch.evidence = NOT_NAMED;
+  if (dispatches === 'blocked') { dispatch.reason = NOT_NAMED; dispatch.owner = NOT_NAMED; }
+  return { required: required.split(','), conditions, workReady: workReady === 'yes', dispatches: dispatch };
+}
+
 try {
-  console.log(decide(JSON.parse(fs.readFileSync(0, 'utf8'))));
+  if (process.argv.includes('--gate')) console.log(decideFinish(gateFrom(process.argv.slice(2))));
+  else console.log(decide(JSON.parse(fs.readFileSync(0, 'utf8'))));
 } catch (error) {
   console.error(`firefly continuation: ${error.message}`);
   process.exitCode = 1;

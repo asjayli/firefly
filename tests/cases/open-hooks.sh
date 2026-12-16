@@ -89,9 +89,17 @@ assert_eq 'open: unavailable: node is not on PATH' "$(cat "$err")"
 out="$(PATH="$NOPATH" "$RECORD" ready --change import --spec "$spec_i" --tasks "$tasks_now" --reviewer rev --verdict ACCEPT 2> "$err")"
 assert_eq 'recorded ready in openspec/changes/import/tasks.md' "$out"
 assert_eq 'open: unavailable: node is not on PATH' "$(cat "$err")"
-out="$(PATH="$NOPATH" "$RECORD" gate --change import --decision complete --required accepted --dispatches clear --condition "accepted:verified:x" 2> "$err")"
+# A completion is never recorded unchecked: without node the row is refused
+# and nothing is written, until the row says that its checks are off.
+status=0
+out="$(PATH="$NOPATH" "$RECORD" gate --change import --decision complete --required accepted --dispatches clear --condition "accepted:verified:x" 2> "$err")" || status=$?
+assert_eq 2 "$status"
+assert_eq '' "$out"
+assert_eq 'firefly record: a complete decision is checked against the records before it is recorded, and node is not on PATH: record it where node is, or with --delivery-checks off to record it unchecked' "$(cat "$err")"
+out="$(PATH="$NOPATH" "$RECORD" gate --change import --decision complete --required accepted --dispatches clear --condition "accepted:verified:x" --delivery-checks off 2> "$err")"
 assert_eq 'recorded gate in .superpowers/sdd/progress.md' "$out"
 assert_eq 'open: unavailable: node is not on PATH' "$(cat "$err")"
+assert_contains "$ledger" 'accepted=verified (evidence: x) | no | clear | change: import; delivery checks off |'
 sha="$(PATH="$NOPATH" pkg worktree 2> "$err")"
 assert_eq "$cand" "$sha"
 assert_contains "$err" 'open: unavailable: node is not on PATH'

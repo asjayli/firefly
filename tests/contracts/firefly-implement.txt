@@ -53,9 +53,14 @@
 +trigger: A task package change also ends the ready decision in force
 +handoff: once it is confirmed, the controller records the confirmed scope as a new mandate row (step 2)
 +mandate: stays there until the authority is given
-# An existing failure of the baseline is never repaired inside a task group.
+# An existing failure of the baseline is never repaired inside a task group
+# that maps a spec scenario; a repair made while the requester is not there is
+# a recorded deviation.
 +mandate: A check the dispatch names as an existing failure of the baseline
 +mandate: unless the context names this task group as the one that
++mandate: When the controller implements a task group itself, it records the same rows
++mandate: When the requester is not there and no widened mandate is on record, the controller may repair the failure first, and the repair is a recorded deviation, not an authorization
++mandate: The note records a deviation: it does not make a repair mixed into another task group allowed
 # The write-back of a debug return is the only permitted effect here that changes the task package version, off the task item lines.
 +mandate: the only permitted effect here that changes the task package version
 +mandate: Record the requester's decision on an existing failure of the baseline as a minutes entry under `openspec/think/`
@@ -103,7 +108,15 @@
 +output: Once, before the first candidate file is modified, run the baseline commands the scenario map names
 +output: The same baseline is recognized by the three facts the section holds
 +output: On resumption, do not rerun the preflight when
-+output: none of them when a baseline command cannot run at all
+# The classification line is read by the recorder before an implementer is
+# dispatched: none of the four words, or `none`, refuses the dispatch.
++output: `none (<what is missing>)` when a baseline command cannot run at all
++output: refuses the dispatch with exit 4 until the baseline is run again and the section states one
++output: The `sent` row of an implementer names its work item
++output: without the note the dispatch is refused with exit 4
+# An environment fault is repaired in the environment, never in the candidate.
++output: Repair the environment, never the candidate.
++output: report it as an environmental blocker at once, with its unlock options
 # Each task group's baseline goes under the Preflight section, never into tasks.md.
 +output: Write `<N>: <sha>` under the `Preflight` section of the progress record of the target baseline, before the dispatch
 +output: it is never written into `tasks.md`
@@ -112,6 +125,10 @@
 +output: A file the user named is never edited
 +output: accepted as known-red, minutes <path>
 +output: the change returns to `firefly-propose` for the planner to split the mapping
+# A repair made while the requester is not there is on record before its dispatch.
++output: fixed by task group <N>
++output: and that task group is dispatched first, the `--work` of its implementer `sent` row being `<N>`
++output: The receipt of the finish gate and the final report name each such repair
 # The completion gate: no completion language while work or the verdict is outstanding.
 +output: Never use completion language or a final delivery format while
 # The final report and the implementer's reply list what is not done before
@@ -148,6 +165,8 @@
 +verdict-or-state: A round whose passing required scenarios were not rerun is not recorded `yes`
 +verdict-or-state: three distinct candidate packages of the delivery have each received a valid `REVISE`
 +verdict-or-state: The count is of the distinct package identities that carry a `REVISE` row in `## Review verdicts`
+# Past the limit a repair round is recorded only with --release.
++output: A round past the limit is recorded only with `--release` naming where the decision to continue is on record
 # A debug return is written back by firefly-debug in its handoff, never on a task item; the ready decision lapses and nothing is dispatched until it is in force again.
 +verdict-or-state: is written back to the task record by `firefly-debug` in its handoff, never on a task item
 +verdict-or-state: no repair round and nothing else is dispatched here
@@ -215,8 +234,11 @@
 +stop: a first failing check are diagnostic inputs, not requests for a decision
 +stop: Implementation runs continuously by default.
 +stop: Continue the authorized mandate there.
-# Preflight classifications: an unrelated red is never repaired here; user modifications are kept.
-+stop: Never repair it inside a task group
+# Preflight classifications: an unrelated red is never repaired inside a task
+# group that maps a spec scenario, and not before the requester's choice while
+# the requester is there; user modifications are kept.
++stop: Never repaired inside a task group that maps a spec scenario, and never before the requester has decided while the requester is there
++stop: An unrelated red that no one has decided on is not repaired inside a task group that maps a spec scenario, and not at all while the requester is there to decide
 +stop: Keep the modifications as user work and write nothing until the user decides
 
 # Retired verdict word.

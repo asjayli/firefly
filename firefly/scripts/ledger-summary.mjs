@@ -48,6 +48,30 @@ export function binding(note) {
 // package name that does not.
 const packageChange = identity => (/^[^@/\s]+@/.test(identity) ? identity.split('@')[0] : '');
 
+// The columns each table of the progress record is read by.
+export const COLUMNS = {
+  Mandates: ['Time', 'Mandate id', 'Objective'],
+  'Review dispatches': ['Time', 'Package', 'Role', 'Agent', 'Status', 'Reason'],
+  'Review verdicts': ['Time', 'Package', 'Reviewer', 'Role', 'Verdict'],
+  'Repair budget': ['Progress', 'Note'],
+  'Finish gates': ['Time', 'Decision', 'Conditions', 'Note'],
+};
+
+// ledger <text> — the data rows of every table of the progress record, each
+// with every column it is read by present, and what cannot be read: a header
+// that lacks a column leaves its rows read without it, and is said so. One
+// reading for every command that decides on the ledger: what `firefly open`
+// prints and what the recorder checks a row against.
+export function ledger(text) {
+  const unreadable = [];
+  const found = new Map([...tables(text)].map(([heading, rows]) => {
+    const missing = (COLUMNS[heading] ?? []).filter(name => rows.length && !(name in rows[0]));
+    if (missing.length) unreadable.push(`## ${heading}: its header has no ${missing.join(' and ')} column, so its ${rows.length} row(s) are read without ${missing.length > 1 ? 'them' : 'it'}`);
+    return [heading, rows.map(row => ({ ...Object.fromEntries(missing.map(name => [name, ''])), ...row }))];
+  }));
+  return { tables: found, unreadable };
+}
+
 // openDispatches <dispatch rows> — the dispatches still open: one dispatch is
 // one `sent` row under a package, role and name; the rows that follow
 // describe the same dispatch, and it is open until a `returned`, `failed`
@@ -63,6 +87,19 @@ export function openDispatches(dispatches) {
   }
   return [...dispatch.values()].filter(state => state.open).map(state => state.row);
 }
+
+// changeRows <ledger tables> <change id> — the ledger rows that are the change's:
+// dispatches and verdicts by the package identity, repair rounds and finish
+// gates by the binding the recorder writes into the note.
+export function changeRows(ledger, id) {
+  const named = heading => (ledger.get(heading) ?? []).filter(row => row.Package.includes('@') && row.Package.split('@')[0] === id);
+  const bound = heading => (ledger.get(heading) ?? []).filter(row => binding(row.Note)?.kind === 'change' && binding(row.Note).id === id);
+  return { dispatches: named('Review dispatches'), verdicts: named('Review verdicts'), budget: bound('Repair budget'), gates: bound('Finish gates') };
+}
+
+// epoch <cell> — the cell's time in milliseconds; NaN for a cell that is no
+// time, which compares with nothing.
+export const epoch = cell => Date.parse(String(cell ?? '').trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
 
 // rework <verdicts> <budget rows> — what came back more than
 // once, the entry condition of a retro that repeated rework meets: the
@@ -84,6 +121,60 @@ export function rework(verdicts, budget) {
     longestRunWithoutProgress: longestRun,
     signal: revised.size >= 2 || longestRun >= 2,
   };
+}
+
+// repairLimit <verdicts> <dispatches> <budget rows> — the repair limit of the
+// implementation guide's step 5, read from the rows: reached when three
+// distinct packages each carry a REVISE that stands and none an ACCEPT, or
+// when three repair rounds in a row made no progress. A joint review
+// (`@ready.`) judges the packages, not a candidate: it is left out. A REVISE
+// that a `failed` dispatch row of the same package, role and name follows was
+// refuted by evidence and does not stand. `at` is the time of the row that
+// reached the limit; `released` is the `released by <text>` of a repair round
+// recorded after it. This reading is apart from `rework`: that one counts a
+// joint review, for the retro signal, and neither changes the other.
+export function repairLimit(verdicts, dispatches, budget) {
+  const candidate = verdicts.filter(row => !row.Package.includes('@ready.'));
+  const refuted = candidate.filter(row => row.Verdict === 'REVISE' && dispatches.some(sent =>
+    sent.Status === 'failed' && sent.Package === row.Package && sent.Role === row.Role && sent.Agent === row.Reviewer &&
+    epoch(sent.Time) >= epoch(row.Time)));
+  const stands = candidate.filter(row => row.Verdict === 'REVISE' && !refuted.includes(row));
+  const accepted = new Set(candidate.filter(row => row.Verdict === 'ACCEPT').map(row => row.Package));
+  const live = new Set(stands.map(row => row.Package).filter(name => !accepted.has(name)));
+  const seen = new Set();
+  let byPackages = '';
+  for (const row of stands) {
+    if (!live.has(row.Package)) continue;
+    seen.add(row.Package);
+    if (seen.size >= 3) { byPackages = row.Time; break; }
+  }
+  let run = 0;
+  let longest = 0;
+  let byProgress = '';
+  for (const row of budget) {
+    run = row.Progress === 'no' ? run + 1 : 0;
+    longest = Math.max(longest, run);
+    if (run >= 3 && !byProgress) byProgress = row.Time;
+  }
+  const at = [byPackages, byProgress].filter(Boolean).sort((one, other) => epoch(one) - epoch(other))[0] ?? '';
+  const release = at ? budget.find(row => epoch(row.Time) >= epoch(at) && /released by [^;]/.test(row.Note)) : null;
+  return {
+    revised: live.size,
+    refuted: refuted.length,
+    run: longest,
+    reached: Boolean(at),
+    at,
+    by: byPackages && (!byProgress || epoch(byPackages) <= epoch(byProgress)) ? 'packages' : 'progress',
+    released: release ? /released by ([^;]+?)(?:;|$)/.exec(release.Note)[1].trim() : '',
+    releasedAt: release?.Time ?? '',
+  };
+}
+
+// repairLine <limit> — the limit as one line says it.
+export function repairLine(limit) {
+  if (!limit.reached) return `repair limit: ${limit.revised} of 3 packages revised, none accepted`;
+  const why = limit.by === 'packages' ? '3 packages revised, none accepted' : '3 repair rounds in a row without progress';
+  return `repair limit: reached ${limit.at}${limit.released ? `, released by ${limit.released}` : `, not released`} (${why})`;
 }
 
 function defaultLedger() {
@@ -175,6 +266,7 @@ export function summarize(file, change = '') {
       longestRunWithoutProgress: again.longestRunWithoutProgress,
     },
     rework: { revisedPackages: again.revisedPackages, signal: again.signal },
+    repairLimit: repairLimit(verdicts, dispatches, budget),
     finishGates: tally(gates, 'Decision'),
   };
 }
@@ -205,6 +297,7 @@ function render(summary, asJson) {
   const work = summary.rework;
   lines.push(`repair budget: ${repair.rounds} rounds, ${repair.withProgress} with progress, ${repair.withoutProgress} without; ` +
     `longest run without progress: ${repair.longestRunWithoutProgress}`);
+  lines.push(repairLine(summary.repairLimit));
   lines.push(`finish gates: ${nonzero(summary.finishGates)}`);
   lines.push(`retro signal (repeated rework): ${work.signal ? 'yes' : 'no'}; packages revised: ${work.revisedPackages}`);
   return lines.join('\n');

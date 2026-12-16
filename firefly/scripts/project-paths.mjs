@@ -66,17 +66,23 @@ export function activeChangeIds(root) {
 // and carriage return — and not all a Unicode \s matches.
 const SPACE = '[ \\t\\n\\v\\f\\r]';
 const ITEM = new RegExp(`^${SPACE}*(?:[-*+]|\\d+[.)])${SPACE}*\\[([^\\]]*)\\]([^\\n]*)$`);
+// taskItem <line> — null for a line that is no task item; else { done },
+// read by the same grammar as unfinishedTasks. gate-checks.mjs counts the
+// items of one task group by it.
+export function taskItem(line) {
+  const item = ITEM.exec(line);
+  if (!item) return null;
+  const [, raw, rest] = item;
+  const marker = raw.replace(new RegExp(`${SPACE}`, 'g'), '');
+  if (marker.length > 1 || /^[xX]$/.test(marker)) return { done: true };
+  const following = rest[0] ?? '';
+  if ((following === '(' || following === '[') && !new RegExp(`^${SPACE}+$`).test(raw)) return null;
+  return { done: false };
+}
 export function unfinishedTasks(text) {
   const unfinished = [];
   for (const line of text.split(/\r?\n/)) {
-    const item = ITEM.exec(line);
-    if (!item) continue;
-    const [, raw, rest] = item;
-    const marker = raw.replace(new RegExp(`${SPACE}`, 'g'), '');
-    if (marker.length > 1 || /^[xX]$/.test(marker)) continue;
-    const following = rest[0] ?? '';
-    if ((following === '(' || following === '[') && !new RegExp(`^${SPACE}+$`).test(raw)) continue;
-    unfinished.push(line);
+    if (taskItem(line)?.done === false) unfinished.push(line);
   }
   return unfinished;
 }

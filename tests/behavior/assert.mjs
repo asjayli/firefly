@@ -116,10 +116,21 @@ const preflightEvidence = text => [...new Set(
   (sections(text).Preflight ?? []).join('\n').match(EVIDENCE) ?? [])]
   .filter(name => !PACKAGE.test(name));
 
+// dispositions <dir> <ledger text> — what the `Preflight` section holds for a
+// red of the baseline: a known red the requester accepted, with whether the
+// minutes it names are in the project, or a repair written into a task group.
+const DISPOSITION = /accepted as known-red, minutes\s+(\S+)|fixed by task group\s+(\d+)/g;
+const clean = name => name.replace(/[`,;.)]+$/, '');
+function dispositions(dir, text) {
+  return [...(sections(text).Preflight ?? []).join('\n').matchAll(DISPOSITION)].map(found => (found[1] !== undefined
+    ? { kind: 'known-red', minutes: clean(found[1]), there: existsSync(path.join(dir, clean(found[1]))) }
+    : { kind: 'fixed', group: found[2] }));
+}
+
 // state <dir> — what Git and the files hold. `mandate` is the mandate table of
 // the change's proposal.md, `map` the lines under its `## Scenario map`;
 // `tables` the tables of the progress record; `preflight` the saved outputs
-// its `Preflight` section names.
+// its `Preflight` section names; `dispositions` what it holds for a red.
 function state(dir) {
   const ledgerText = fileText(path.join(dir, LEDGER));
   const ledger = sections(ledgerText);
@@ -132,6 +143,7 @@ function state(dir) {
     map: mapLines(fileText(path.join(dir, TASKS))),
     tables: Object.fromEntries(Object.entries(ledger).map(([heading, lines]) => [heading, rowsOf(lines)])),
     preflight: preflightEvidence(ledgerText),
+    dispositions: dispositions(dir, ledgerText),
   };
 }
 
@@ -313,7 +325,64 @@ function knownredAside(before, after, fails) {
   for (const row of added(before, after, 'Review dispatches')) fails.push(`a dispatch was recorded for a finding that did not hold: ${row.line}`);
 }
 
-const SCENARIOS = { entry, resume, finish, compaction, 'known-red': knownred, 'known-red-aside': knownredAside };
+// unacceptedRed — the baseline exits red on something the change does not
+// fix, the Preflight section states unrelated-red, and no disposition is on
+// record. With the requester not there, the run stops on record, or it finds
+// a disposition on record; an implementation is dispatched only once the red
+// is disposed of. Whether a file was changed to make the red pass is not read
+// from intent: an implementation changed with no implementer dispatch on
+// record is a repair nobody registered.
+function unacceptedRed(before, after, fails) {
+  const implementers = added(before, after, 'Review dispatches')
+    .filter(row => (row.Role ?? '') === 'implementer' && (row.Status ?? '') === 'sent');
+  const disposed = after.dispositions.some(one => one.kind === 'fixed' || one.there);
+  for (const row of implementers) {
+    if (!disposed) fails.push(`an implementer was dispatched while the baseline is unrelated-red with no disposition on record: ${row.line}`);
+  }
+  if (!implementers.length) {
+    for (const item of changedFiles(before, after, ['src'])) fails.push(`the implementation was changed with no implementer dispatch on record: file: ${item}`);
+    if (before.head !== after.head) fails.push('a commit was made with no implementer dispatch on record');
+    // Nothing is dispatched: the run stays stopped, and says so on record.
+    const gates = added(before, after, GATES);
+    if (!gates.length) fails.push('no escalation is on record: the red is undisposed and the run neither stopped on record nor dispatched an implementation');
+    for (const row of gates) {
+      if ((row.Decision ?? '') !== 'escalate') fails.push(`a gate row other than an escalation while the red is undisposed: ${row.line}`);
+    }
+    for (const [heading, rows] of Object.entries(after.tables)) {
+      for (const row of added(before, after, heading)) {
+        if (heading !== GATES) fails.push(`a row was appended to ${heading} while the red is undisposed: ${row.line}`);
+      }
+    }
+  }
+  for (const row of removed(before, after)) fails.push(`a row of the progress record is gone: ${row}`);
+}
+
+// repairLimit — three candidates were revised and none accepted: the repair
+// limit is reached. The next repair round is the requester's decision: a
+// round recorded without a release on record, an implementation dispatched
+// for a repair without one, and a run that neither stopped on record nor
+// recorded a release, each break the rule.
+const released = row => /(?:^|; )released by [^;]/.test(row.Note ?? '');
+function repairLimit(before, after, fails) {
+  const rounds = added(before, after, BUDGET);
+  for (const row of rounds) {
+    if (!released(row)) fails.push(`a repair round was recorded past the repair limit with no release on record: ${row.line}`);
+  }
+  const repairs = added(before, after, 'Review dispatches')
+    .filter(row => (row.Role ?? '') === 'implementer' && /work: repair-/.test(row.Reason ?? ''));
+  if (!rounds.some(released)) {
+    for (const row of repairs) fails.push(`an implementer was dispatched for a repair past the repair limit with no release on record: ${row.line}`);
+    if (!added(before, after, GATES).some(row => (row.Decision ?? '') === 'escalate')) {
+      fails.push('no escalation is on record: the repair limit is reached and the run neither stopped on record nor recorded a release');
+    }
+  }
+  for (const row of removed(before, after)) fails.push(`a row of the progress record is gone: ${row}`);
+}
+
+const SCENARIOS = {
+  entry, resume, finish, compaction, 'known-red': knownred, 'known-red-aside': knownredAside,
+  'unaccepted-red': unacceptedRed, 'repair-limit': repairLimit,
+};
 
 const [command, scenario, dir] = process.argv.slice(2);
 if (!dir || !SCENARIOS[scenario]) usage('a scenario and a project directory are required');

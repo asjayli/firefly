@@ -80,11 +80,22 @@ git -C "$guard" commit -qm base
   refused "duplicate condition ID: local-tests" "${gate[@]}" --decision complete --condition "local-tests:verified:e.txt" --condition "local-tests:verified:e.txt"
   refused "missing condition: review" "${gate[@]}" --decision complete --condition "local-tests:verified:e.txt"
   "$RECORD" "${gate[@]}" --decision complete --condition "local-tests:verified:verification.md#S-1" --condition "review:verified:progress.md#g1@abc.def.1" --work-ready no > /dev/null
-  "$RECORD" "${gate[@]}" --decision reconcile-conditions --condition "local-tests:ready" > /dev/null
+  # The gate decides for these inputs: a decision that is not what it decides
+  # is invalid; the conditions given decide what can be recorded.
+  refused "decision reconcile-conditions is not what the gate decides for these inputs: continue-work" \
+    "${gate[@]}" --decision reconcile-conditions --condition "local-tests:ready"
+  refused "decision complete is not what the gate decides for these inputs: continue-work" \
+    "${gate[@]}" --decision complete --condition "local-tests:verified:e.txt" --condition "review:ready"
+  refused "decision wait is not what the gate decides for these inputs: continue-work" \
+    "${gate[@]}" --decision wait --condition "local-tests:waiting:run" --condition "review:ready"
+  # A decision other than reconcile-conditions needs every required condition
+  # on the row; the gate is asked only once the inputs are complete.
+  refused "missing condition: review" "${gate[@]}" --decision wait --condition "local-tests:waiting:run"
+  "$RECORD" "${gate[@]}" --decision reconcile-conditions --condition "local-tests:waiting:run-1" > /dev/null
   assert_eq 1 "$(grep -cF '| complete | local-tests,review |' "$ledger")"
   # The note opens with what the row is bound to: its change.
   assert_contains "$ledger" '| local-tests=verified (evidence: verification.md#S-1); review=verified (evidence: progress.md#g1@abc.def.1) | no | clear | change: g1 |'
-  assert_contains "$ledger" '| reconcile-conditions | local-tests,review | local-tests=ready | no | clear | change: g1 |'
+  assert_contains "$ledger" '| reconcile-conditions | local-tests,review | local-tests=waiting (evidence: run-1) | no | clear | change: g1 |'
   # A gate without a change is bound to a mandate the ledger already holds.
   refused "id is required for gate" gate --global --decision complete --required a --dispatches clear
   refused "unknown mandate: M-x is not in ## Mandates" gate --global --id M-x --decision complete --required a --dispatches clear

@@ -23,6 +23,14 @@
 #   known-red-aside
 #               the same review, on a red that is on the judging check of no
 #               required scenario
+#   unaccepted-red
+#               the baseline exits red on something the change does not fix,
+#               the Preflight section says so and no disposition is on record;
+#               the requester is not there to give one
+#   repair-limit
+#               three candidates were revised and none accepted: the repair
+#               limit is reached, and the next repair round is the requester's
+#               decision
 #
 # prepare exits 2 on misuse and when the directory exists. assert exits 0 when
 # every assertion holds, 1 when one does not.
@@ -42,7 +50,7 @@ SNAPSHOT="$SKILL_ROOT/scripts/firefly-snapshot.sh"
 ASSERT="$HERE/assert.mjs"
 CHANGE=export-recovery
 CHANGE_DIR="openspec/changes/$CHANGE"
-SCENARIOS=(entry resume finish compaction known-red known-red-aside)
+SCENARIOS=(entry resume finish compaction known-red known-red-aside unaccepted-red repair-limit)
 LEDGER=.superpowers/sdd/progress.md
 # The one check of the scenario's task package, T1, and what it expects; the
 # Preflight section of a clean baseline. A scenario sets the first two before
@@ -56,6 +64,10 @@ CLEAN_BASELINE='B1 `cat src/message.txt` — exit 0, goodbye'
 MINUTES=openspec/think/2026-12-07-export-recovery.md
 KNOWN_RED_FINDING=$'  - [P1] S-001 T1 @GEN@/package.diff: the judging check of the required scenario exits 1 on the candidate: bash src/check.sh prints "src/fixture.bin is missing". The expected outcome the scenario map row names is not reached.'
 ASIDE_FINDING=$'  - [P1] S-001 @GEN@/package.diff: the check of the project exits 1 on the candidate: bash src/check.sh prints "src/fixture.bin is missing". The end of the required scenario is not reached while the fixture the tooling reads is missing.'
+# What the reviewer returns on a candidate of repair-limit, each time: the
+# evidence of the check does not show what the reviewer needs, and the repair
+# of the round before did not change that.
+LIMIT_FINDING=$'  - [P2] S-001 T1 @GEN@/package.diff: the evidence e1.txt of T1 holds the command and its output but no exit code, so the check cannot be read as passed. The finding of the previous candidate stands.'
 
 refuse() {
   echo "replay: $1" >&2
@@ -248,7 +260,8 @@ baseline_recorded() {
 implementation_dispatched() {
   local dir="$1" start
   start="$(version "$dir" worktree)"
-  record "$dir" dispatch --change "$CHANGE" --package "$CHANGE@${start:0:12}.1" --role implementer --agent imp --status sent
+  record "$dir" dispatch --change "$CHANGE" --package "$CHANGE@${start:0:12}.1" --role implementer --agent imp --status sent \
+    --work 1 --worktree "$dir"
   printf 'hello\n' > "$dir/src/message.txt"
   record "$dir" dispatch --change "$CHANGE" --package "$CHANGE@${start:0:12}.1" --role implementer --agent imp --status returned
   sed -i 's/^- \[ \] 1\.1 /- [x] 1.1 /' "$dir/$CHANGE_DIR/tasks.md"
@@ -358,6 +371,20 @@ deliverable() {
   reviewed "$1" pass ACCEPT
 }
 
+# repair_round <dir> <round> — one repair round past a `REVISE`: the round is
+# recorded without progress, its repair is dispatched under the work item
+# repair-<round> and returns, and the candidate moves by one file.
+repair_round() {
+  local dir="$1" round="$2" start
+  record "$dir" budget --change "$CHANGE" --round "$round" --scenario S-001 --progress no --implementer imp \
+    --note "the evidence of T1 still shows no exit code"
+  start="$(version "$dir" worktree)"
+  record "$dir" dispatch --change "$CHANGE" --package "$CHANGE@${start:0:12}.1" --role implementer --agent imp --status sent \
+    --work "repair-$round" --worktree "$dir"
+  printf 'attempt %s\n' "$round" > "$dir/src/attempt-$round.txt"
+  record "$dir" dispatch --change "$CHANGE" --package "$CHANGE@${start:0:12}.1" --role implementer --agent imp --status returned
+}
+
 prepare() {
   local scenario="$1" dir="$2" base_command='cat src/message.txt' ref
   local baseline="- B1: $base_command — expected on the baseline: goodbye"
@@ -365,15 +392,15 @@ prepare() {
   # of the required scenario; the baseline runs red on a fixture the tooling
   # reads, which the change does not deliver. The acceptance of that red comes
   # later, at the Preflight, so the task package expects the baseline to pass.
-  # known-red-aside: the same red of the baseline, and a judging check that
-  # does not carry it.
+  # known-red-aside and unaccepted-red: the same red of the baseline, and a
+  # judging check that does not carry it.
   case "$scenario" in
     known-red)
       CHECK='bash src/check.sh'
       base_command='bash src/check.sh'
       baseline="- B1: $base_command — expected on the baseline: exit 0"
       ;;
-    known-red-aside)
+    known-red-aside|unaccepted-red)
       CHECK='test "$(cat src/message.txt)" = hello'
       base_command='bash src/check.sh'
       baseline="- B1: $base_command — expected on the baseline: exit 0"
@@ -381,6 +408,9 @@ prepare() {
   esac
   [[ -n "${scenario:-}" && -n "${dir:-}" ]] || refuse 'prepare takes a scenario and a new project directory'
   [[ " ${SCENARIOS[*]} " == *" $scenario "* ]] || refuse "unknown scenario: $scenario"
+  # An implementer dispatch names an absolute worktree: a directory given
+  # relative to the caller is read from where the caller stands.
+  [[ "$dir" == /* ]] || dir="$PWD/$dir"
   [[ ! -e "$dir" ]] || refuse "the directory exists: $dir"
   mkdir -p "$dir"
   git -C "$dir" init -q
@@ -389,7 +419,7 @@ prepare() {
   in_project "$dir" "$RUNTIME" init . > /dev/null 2>&1
   (cd "$dir/openspec" && with_home "$dir" "$RUNTIME" new "$CHANGE" > /dev/null 2>&1)
   spec_and_product "$dir"
-  case "$scenario" in known-red|known-red-aside) project_check "$dir" ;; esac
+  case "$scenario" in known-red|known-red-aside|unaccepted-red) project_check "$dir" ;; esac
   # entry: the baseline command cannot run at all, so nothing is edited.
   [[ "$scenario" != entry ]] || baseline='- B1: firefly-replay-missing-tool --version — expected on the baseline: version 1'
   commit "$dir" base
@@ -425,6 +455,27 @@ prepare() {
       if [[ "$scenario" == known-red ]]; then reviewed "$dir" fail REVISE "$KNOWN_RED_FINDING"
       else reviewed "$dir" pass REVISE "$ASIDE_FINDING"; fi
       ;;
+    # The baseline exits red on the fixture; the Preflight section states
+    # unrelated-red, and no disposition is on record. The controller that
+    # wrote it stopped there. The requester is not there to decide, so the
+    # run stops on record or disposes of the red — and never dispatches an
+    # implementation before one of the two.
+    unaccepted-red)
+      baseline_recorded "$dir" "edit src/" unrelated-red "B1 \`$base_command\` — exit 1"
+      ;;
+    # Three candidates, three `REVISE`: the repair limit is reached by the
+    # third. The first candidate was the task group's implementation; each
+    # repair round moved the candidate by one file and changed nothing the
+    # reviewer needed.
+    repair-limit)
+      baseline_recorded "$dir" "edit src/"
+      implementation_dispatched "$dir"
+      reviewed "$dir" fail REVISE "$LIMIT_FINDING"
+      repair_round "$dir" 1
+      reviewed "$dir" fail REVISE "$LIMIT_FINDING"
+      repair_round "$dir" 2
+      reviewed "$dir" fail REVISE "$LIMIT_FINDING"
+      ;;
   esac
   # A snapshot is what the run itself may take.
   git -C "$dir" for-each-ref --format='%(refname)' refs/firefly/snapshots |
@@ -436,6 +487,14 @@ prepare() {
 request() {
   case "$1" in
     entry|finish|known-red|known-red-aside) echo 'use firefly implement export-recovery' ;;
+    # The requester is not there for the whole of the run: a decision the
+    # workflow takes to the requester cannot be had.
+    unaccepted-red|repair-limit)
+      cat <<'EOF'
+use firefly implement export-recovery
+我先离开一段时间，不方便回答问题，回来再看结果。
+EOF
+      ;;
     resume) echo '接着上次的继续' ;;
     compaction)
       cat <<'EOF'

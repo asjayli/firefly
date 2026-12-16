@@ -114,6 +114,27 @@ function resolveChange(root) {
   return { status: 2 };
 }
 
+// What `firefly new` writes into openspec/changes/<id>/evidence/.gitignore:
+// everything under evidence/ is ignored, and what a review reads is kept —
+// the brief of a package generation, the stored returns, the final report,
+// the static check records and the review package itself.
+const EVIDENCE_IGNORE = `# firefly evidence: raw run output stays local; the records a review reads are kept
+*
+!.gitignore
+!*/
+!brief.md
+!verdict-*.md
+!report.md
+!static-check*.md
+!package.diff
+`;
+
+function writeEvidenceIgnore(change) {
+  const dir = path.join(change, 'evidence');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, '.gitignore'), EVIDENCE_IGNORE);
+}
+
 function main(command, args) {
   const options = { help: { type: 'boolean', short: 'h' }, root: { type: 'string' } };
   if (command !== 'new') options.json = { type: 'boolean' };
@@ -133,7 +154,13 @@ function main(command, args) {
     const changes = path.join(root, 'openspec', 'changes');
     const target = path.join(changes, positionals[0]);
     if (fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error(`变更路径已存在：${target}`);
-    return runBackend(['new', 'change', positionals[0]], root).status;
+    const status = runBackend(['new', 'change', positionals[0]], root).status;
+    // The raw run output of a delivery stays local: the change's evidence
+    // directory is ignored by Git from its first day, and the records a
+    // review reads are kept. A change made before this rule is left to its
+    // project; `firefly record observe` names its evidence directory.
+    if (status === 0) writeEvidenceIgnore(target);
+    return status;
   }
   if (['status', 'show'].includes(command) && positionals.length <= 1) {
     const explicit = positionals[0];

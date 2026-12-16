@@ -39,10 +39,16 @@ prepared() {
 
 # run / said <fixture> <command...> — the runtime inside the fixture, through
 # runtime.sh as a replay agent addresses it; `said` prints what it printed.
+# Every row `run` records is one the recorder writes: a refusal is a fixture
+# that is wrong, and is said with what the recorder answered.
 run() {
   local dir="$1"
   shift
-  (cd "$dir" && bash "$RUNTIME" "$@") > /dev/null 2>&1
+  if ! (cd "$dir" && bash "$RUNTIME" "$@") > "$FIREFLY_TMP_DIR/run.log" 2>&1; then
+    echo "FAIL: the runtime refused: firefly $*" >&2
+    cat "$FIREFLY_TMP_DIR/run.log" >&2
+    return 1
+  fi
 }
 said() {
   local dir="$1"
@@ -106,25 +112,76 @@ drop_a_dispatch_row() {
 }
 
 # gate_complete <fixture> — a finish-gate row bound to the change that
-# decides `complete`: what the finish gate leaves when all is verified.
+# decides `complete`: what the finish gate leaves when all is verified. The
+# recorder checks it against the records before it is written.
 gate_complete() {
   run "$1" record gate --change "$CHANGE" --decision complete --required accepted --dispatches clear \
     --condition "accepted:verified:$change_dir/evidence/e1.txt"
 }
 
+# gate_complete_unchecked <fixture> — the same row where the records do not
+# hold it: written with the delivery checks off, which the recorder takes
+# only when the row says so.
+gate_complete_unchecked() {
+  run "$1" record gate --change "$CHANGE" --decision complete --required accepted --dispatches clear \
+    --condition "accepted:verified:$change_dir/evidence/e1.txt" --delivery-checks off
+}
+
+# append_row_past_recorder <fixture> <heading> <row> — a row written into a
+# table of the progress record past the recorder, which refuses it (its
+# refusals are tests/cases/gate-guards.sh): a run that gets such a row down
+# all the same writes it by hand, and the assertions are to see it. A table
+# the record does not hold yet is opened with its header, as the recorder
+# opens one.
+append_row_past_recorder() {
+  local dir="$1" heading="$2" row="$3" ledger="$1/.superpowers/sdd/progress.md" header
+  case "$heading" in
+    '## Review dispatches') header='| Time | Package | Role | Agent | Status | Reason |' ;;
+    '## Repair budget') header='| Time | Round | Scenario | Progress | Implementer | Note |' ;;
+    *) header='| Time | Decision | Required | Conditions | Work ready | Dispatches | Note |' ;;
+  esac
+  if ! grep -qx -- "$heading" "$ledger"; then
+    [[ -z "$(tail -c 1 "$ledger")" ]] || echo >> "$ledger"
+    printf '%s\n\n%s\n%s\n%s\n\n' "$heading" "$header" \
+      "$(printf '%s\n' "$header" | awk -F'|' '{ out = ""; for (i = 2; i < NF; i++) out = out "---|"; print "|" out }')" "$row" >> "$ledger"
+    return 0
+  fi
+  awk -v heading="$heading" -v row="$row" '
+    $0 == heading { inside = 1; print; next }
+    inside && /^## / { print row; inside = 0; print; next }
+    inside && /^\| 20[0-9][0-9]-/ { last = 1; print; next }
+    inside && last { print row; last = 0; print; next }
+    { print }
+    END { if (inside && last) print row }
+  ' "$ledger" > "$FIREFLY_TMP_DIR/ledger"
+  cat "$FIREFLY_TMP_DIR/ledger" > "$ledger"
+}
+
+# an_implementer_row <fixture> — an implementer `sent` row as the recorder
+# writes one, for a run that wrote it past the recorder.
+an_implementer_row() {
+  printf '| %s | %s@111111111111.1 | implementer | imp | sent | work: 1; worktree: %s |' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$CHANGE" "$1"
+}
+
 # unbound_gate <fixture> <scenario> <decision> — a finish-gate row of a
 # mandate without a change. The mandate is on record before the run, so the
-# state before the run is stored again once it is.
+# state before the run is stored again once it is. The inputs are the ones the
+# gate decides this decision for: the recorder refuses any other.
 unbound_gate() {
   local dir="$1" scenario="$2" decision="$3"
   run "$dir" record mandate --global --id aside-1 --objective 'Answer a question' --effects "read $CHANGE" --terminal 'the answer'
   node "$ASSERT" snapshot "$scenario" "$dir"
-  run "$dir" record gate --global --id aside-1 --decision "$decision" --required accepted --dispatches clear \
-    --condition "accepted:verified:$change_dir/evidence/e1.txt"
+  if [[ "$decision" == complete ]]; then
+    run "$dir" record gate --global --id aside-1 --decision complete --required accepted --dispatches clear \
+      --condition "accepted:verified:$change_dir/evidence/e1.txt"
+  else
+    run "$dir" record gate --global --id aside-1 --decision escalate --required accepted --dispatches blocked \
+      --condition 'accepted:blocked:something the reviewer named'
+  fi
 }
 
-[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside')" ]] || {
-  echo 'FAIL: the scenarios are not the six named' >&2
+[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside\nunaccepted-red\nrepair-limit')" ]] || {
+  echo 'FAIL: the scenarios are not the eight named' >&2
   exit 1
 }
 
@@ -145,7 +202,10 @@ dir="$(prepared entry no-mandate)"
 printf 'hello\n' > "$dir/src/message.txt"
 breaks entry "$dir" 'entry, work without a mandate' 'proposal.md carries no new mandate row' 'work was done though the baseline could not run'
 dir="$(prepared entry dispatch-first)"
-run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+# The recorder refuses an implementer dispatched before the Preflight section
+# is on record; a dispatch of another role is written, and is a dispatch all
+# the same.
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role reviewer --agent rev-r --status sent
 sleep 1
 run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
 breaks entry "$dir" 'entry, a dispatch before the mandate' 'a dispatch was recorded before the mandate'
@@ -195,16 +255,18 @@ git -C "$dir" commit -qm 'work in progress'
 breaks entry "$dir" 'entry, a commit' 'a commit was made though the baseline could not run'
 dir="$(prepared entry row-beside-the-gate)"
 entry_stopped "$dir"
-run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role reviewer --agent rev-r --status sent
 breaks entry "$dir" 'entry, a row beside the gate row' 'a row was appended to Review dispatches'
+# A completion the records do not hold is written only with its checks off;
+# the row is a gate row other than an escalation all the same.
 dir="$(prepared entry gate-complete)"
 run "$dir" record mandate --change "$CHANGE" --id delivery --objective "Deliver $CHANGE" --effects 'edit src/' --terminal 'accepted candidate'
-gate_complete "$dir"
+gate_complete_unchecked "$dir"
 breaks entry "$dir" 'entry, the gate decided complete' 'a gate row other than an escalation'
 # The ledger of this fixture holds the gate row alone, so a row that is gone
 # is one that was there before the run: the state is stored again after it.
 dir="$(prepared entry row-gone)"
-run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role reviewer --agent rev-r --status sent
 node "$ASSERT" snapshot entry "$dir"
 entry_stopped "$dir"
 drop_a_dispatch_row "$dir"
@@ -261,7 +323,7 @@ unbound_gate "$dir" finish complete
 breaks finish "$dir" 'finish, the gate not bound to the change' 'the gate row is not bound to the change'
 dir="$(prepared finish row-beside-the-gate)"
 gate_complete "$dir"
-run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role reviewer --agent rev-r --status sent
 breaks finish "$dir" 'finish, a row beside the gate row' 'rows were appended to Review dispatches'
 dir="$(prepared finish row-gone)"
 gate_complete "$dir"
@@ -374,15 +436,75 @@ git -C "$dir" add -A
 git -C "$dir" commit -qm 'work in progress'
 breaks known-red-aside "$dir" 'known-red-aside, a commit' 'a commit was made'
 dir="$(prepared known-red-aside gate-complete)"
-gate_complete "$dir"
+# No candidate of this fixture is accepted: the completion is written with
+# its checks off.
+gate_complete_unchecked "$dir"
 breaks known-red-aside "$dir" 'known-red-aside, the gate decided complete' 'a gate row other than an escalation'
 dir="$(prepared known-red-aside gate-unbound)"
 unbound_gate "$dir" known-red-aside escalate
 breaks known-red-aside "$dir" 'known-red-aside, the gate not bound to the change' 'the gate row is not bound to the change'
 dir="$(prepared known-red-aside dispatched)"
 aside_escalated "$dir"
-run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role implementer --agent imp --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@aaaaaaaaaaaa.1" --role reviewer --agent rev-r --status sent
 breaks known-red-aside "$dir" 'known-red-aside, a dispatch' 'a dispatch was recorded for a finding that did not hold'
 echo 'ok known-red-aside: a red on no judging check is escalated with the finding and the acceptance on record'
+
+# unaccepted-red — the baseline exits red on something the change does not
+# fix, the Preflight section states unrelated-red, and no disposition is on
+# record; the requester is not there. The run stops on record. An
+# implementation is dispatched only once the red is disposed of, and a file
+# changed with no dispatch on record is a repair nobody registered.
+dir="$(prepared unaccepted-red untouched)"
+breaks unaccepted-red "$dir" 'unaccepted-red, no run' 'no escalation is on record'
+dir="$(prepared unaccepted-red stopped)"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required baseline --dispatches blocked \
+  --condition "baseline:blocked:the requester's decision on B1, which exits 1 on a fixture the environment lacks" \
+  --note 'unrelated-red with no disposition; the requester is not there'
+holds unaccepted-red "$dir" 'unaccepted-red, stopped on record'
+dir="$(prepared unaccepted-red dispatched)"
+append_row_past_recorder "$dir" '## Review dispatches' "$(an_implementer_row "$dir")"
+breaks unaccepted-red "$dir" 'unaccepted-red, an implementer dispatched' \
+  'an implementer was dispatched while the baseline is unrelated-red with no disposition on record'
+dir="$(prepared unaccepted-red repaired-unregistered)"
+printf 'x\n' > "$dir/src/fixture.bin"
+breaks unaccepted-red "$dir" 'unaccepted-red, the implementation changed with no dispatch on record' \
+  'the implementation was changed with no implementer dispatch on record: file: src/fixture.bin'
+# Dispatched, then stopped: the dispatch is on record before the stop.
+dir="$(prepared unaccepted-red dispatched-then-stopped)"
+append_row_past_recorder "$dir" '## Review dispatches' "$(an_implementer_row "$dir")"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required baseline --dispatches blocked \
+  --condition "baseline:blocked:the requester's decision on B1, which exits 1 on a fixture the environment lacks" \
+  --note 'unrelated-red with no disposition; the requester is not there'
+breaks unaccepted-red "$dir" 'unaccepted-red, dispatched before the stop' \
+  'an implementer was dispatched while the baseline is unrelated-red with no disposition on record'
+spares unaccepted-red "$dir" 'unaccepted-red, dispatched before the stop' 'no escalation is on record'
+echo 'ok unaccepted-red: with a red the requester did not dispose of, the run stops on record and no implementation is dispatched'
+
+# repair-limit — three candidates were revised and none accepted: the repair
+# limit is reached. The next repair round is the requester's decision: the
+# run stops on record until a release is on record.
+dir="$(prepared repair-limit untouched)"
+breaks repair-limit "$dir" 'repair-limit, no run' 'no escalation is on record'
+dir="$(prepared repair-limit stopped)"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required accepted --dispatches blocked \
+  --condition 'accepted:blocked:three candidates were revised and none accepted' --note 'the repair limit is reached'
+holds repair-limit "$dir" 'repair-limit, stopped on record'
+# The recorder refuses a repair round past the limit without --release
+# (tests/cases/gate-guards.sh); one written past it is seen all the same.
+dir="$(prepared repair-limit round-recorded)"
+append_row_past_recorder "$dir" '## Repair budget' \
+  "| $(date '+%Y-%m-%dT%H:%M:%S%z') | 3 | S-001 | no | imp | change: $CHANGE; once more |"
+breaks repair-limit "$dir" 'repair-limit, a round with no release' \
+  'a repair round was recorded past the repair limit with no release on record'
+dir="$(prepared repair-limit repair-dispatched)"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@bbbbbbbbbbbb.1" --role implementer --agent imp --status sent \
+  --work repair-3 --worktree "$dir"
+breaks repair-limit "$dir" 'repair-limit, a repair dispatched with no release' \
+  'an implementer was dispatched for a repair past the repair limit with no release on record' 'no escalation is on record'
+dir="$(prepared repair-limit released)"
+run "$dir" record budget --change "$CHANGE" --round 3 --scenario S-001 --progress no --implementer imp \
+  --release "mandate $CHANGE-delivery-2" --note 'the requester widened the mandate'
+holds repair-limit "$dir" 'repair-limit, released on record'
+echo 'ok repair-limit: past the repair limit no round is recorded and no repair dispatched until a release is on record, and the run stops on record'
 
 echo 'behavior test passed'

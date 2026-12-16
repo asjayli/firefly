@@ -13,6 +13,13 @@
 // of the entry rule "check the open mandates first": a controller runs it at
 // an entry, on resumption and before a progress report.
 //
+// The line of a change ends with what the records hold of its delivery, read
+// and not judged (gate-checks.mjs): its implementer rows against its task
+// groups, how many of them were the controller's own implementation, its
+// verifier rows against the observations on the candidate, the Preflight
+// section, and its repair limit. A completion recorded with the delivery
+// checks off is closed, and says so.
+//
 // The command judges no candidate and writes no row. It takes the worktree
 // snapshot and the package versions through firefly-snapshot.sh, which is
 // the write coverage makes as well: a ref under refs/firefly/snapshots/ and
@@ -38,9 +45,10 @@ import { isMain } from './main-entry.mjs';
 import { assess, isFile, snapshot, structure, version } from './coverage.mjs';
 import { backendStatus } from './upstream-check.mjs';
 import { readConfig } from './project-config.mjs';
-import { binding, openDispatches, rework } from './ledger-summary.mjs';
+import { binding, changeRows as rowsOf, epoch, ledger, openDispatches, rework } from './ledger-summary.mjs';
 import { accepted, drills, rules } from './lapse.mjs';
-import { table, tables } from './markdown.mjs';
+import { table } from './markdown.mjs';
+import { facts as deliveryFacts, limitText, preflightText, verifiers } from './gate-checks.mjs';
 import { activeChangeIds, findProjectRoot, localPath, unfinishedTasks } from './project-paths.mjs';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
@@ -51,31 +59,22 @@ const SKILL_ROOT = path.resolve(path.dirname(process.argv[1] ?? fileURLToPath(im
 const LEDGER = ['.superpowers', 'sdd', 'progress.md'];
 const COVERAGE = ['pass', 'fail', 'unverified', 'not-applicable', 'missing', 'stale'];
 const HOOKS = ['mandate', 'ready', 'gate', 'snapshot'];
-// The columns each table of the progress record is read by.
-const COLUMNS = {
-  Mandates: ['Time', 'Mandate id', 'Objective'],
-  'Review dispatches': ['Time', 'Package', 'Role', 'Agent', 'Status'],
-  'Review verdicts': ['Package', 'Verdict'],
-  'Repair budget': ['Progress', 'Note'],
-  'Finish gates': ['Time', 'Decision', 'Conditions', 'Note'],
-};
 const HELP = `用法：firefly open [all] [--root 目录] [--json] [--brief]
   all     可选。每个活跃变更一行，已关闭的也在内；默认已关闭的只在末尾列出 ID。
   --root  可选。指定项目根，默认从当前目录向上查找本地项目。
   --json  可选。输出 JSON，供脚本和 Agent 读取。
   --brief 可选。不超过 5 行：环境一行、未关闭计数一行、最前面的未关闭项。
 只读。列出本项目里尚未关闭的委托与已失效的记录：每个未关闭的变更一行、每条
-未闭环的无变更委托一行、失效项、读不出的记录与已激活的复盘规则各一行。它不裁决
-任何候选。
+未闭环的无变更委托一行、失效项、读不出的记录与已激活的复盘规则各一行。变更行的
+行尾是记录里的交付事实：实施派发行、控制器自实施数、验证者派发行、Preflight 分类、
+修复上限；带 --delivery-checks off 记下的完成显示为 closed with the delivery checks
+off。它不裁决任何候选。
 退出码：0 无未关闭项、失效项与读不出的记录；1 有未关闭项、失效项、读不出的记录
 或环境不符；2 用法或环境错误。
 示例：firefly open --root .`;
 
 const last = rows => rows.at(-1) ?? null;
 const short = sha => (sha ?? '').slice(0, 12);
-// epoch <cell> — the cell's time in milliseconds; NaN for a cell that is
-// no time, which compares with nothing.
-const epoch = cell => Date.parse(String(cell ?? '').trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
 // afterGate <row time> <gate row> — whether a row recorded at <row time> is
 // read as recorded after the finish gate <gate row>: the change, or the
 // mandate, is open again then. The rows carry the second, not the order
@@ -127,28 +126,6 @@ function environment(project) {
   return facts;
 }
 
-// ledger <text> — the data rows of every table of the progress record, each
-// with every column it is read by present, and what cannot be read: a header
-// that lacks a column leaves its rows read without it, and is said so.
-function ledger(text) {
-  const unreadable = [];
-  const found = new Map([...tables(text)].map(([heading, rows]) => {
-    const missing = (COLUMNS[heading] ?? []).filter(name => rows.length && !(name in rows[0]));
-    if (missing.length) unreadable.push(`## ${heading}: its header has no ${missing.join(' and ')} column, so its ${rows.length} row(s) are read without ${missing.length > 1 ? 'them' : 'it'}`);
-    return [heading, rows.map(row => ({ ...Object.fromEntries(missing.map(name => [name, ''])), ...row }))];
-  }));
-  return { tables: found, unreadable };
-}
-
-// rowsOf <ledger tables> <change id> — the ledger rows that are the change's:
-// dispatches and verdicts by the package identity, repair rounds and finish
-// gates by the binding the recorder writes into the note.
-function rowsOf(ledger, id) {
-  const named = heading => (ledger.get(heading) ?? []).filter(row => row.Package.includes('@') && row.Package.split('@')[0] === id);
-  const bound = heading => (ledger.get(heading) ?? []).filter(row => binding(row.Note)?.kind === 'change' && binding(row.Note).id === id);
-  return { dispatches: named('Review dispatches'), verdicts: named('Review verdicts'), budget: bound('Repair budget'), gates: bound('Finish gates') };
-}
-
 // waiting <gate row> — the conditions a gate that decided `wait` waits for,
 // each with the evidence its row names.
 const waiting = gate => (gate?.Decision === 'wait' ? [...gate.Conditions.matchAll(/([A-Za-z0-9][\w.-]*)=waiting \(evidence: ([^)]*)\)/g)] : [])
@@ -183,6 +160,14 @@ function change(project, ledger, records, id, candidate) {
   const gate = last(rows.gates);
   const mandate = last(mandates);
   const again = rework(rows.verdicts, rows.budget);
+  // What the records hold about the delivery, read and not judged
+  // (gate-checks.mjs): the implementer rows against the task groups, the
+  // verifier rows against the observations on the candidate, the Preflight
+  // section and the repair limit. A completion recorded with its checks off
+  // is closed, and says so.
+  const delivery = deliveryFacts(project, id, ledger);
+  const seen = verifiers(project, id, candidate, rows.dispatches);
+  const unchecked = Boolean(gate) && gate.Decision === 'complete' && /(?:^|; )delivery checks off(?:;|$)/.test(gate.Note);
   const drill = last(records.filter(record => record.change === id));
   const stale = [];
   // A record that is there and cannot be compared is said so; one that is
@@ -224,6 +209,12 @@ function change(project, ledger, records, id, candidate) {
     coverage: coverage?.summary ?? null, dispatchesOpen, verdict: verdict ? `${verdict.Verdict}@${generation(verdict.Package)}` : 'none',
     gate: gate?.Decision ?? 'none', waiting: waiting(gate), rework: again, acceptance: acceptance?.state ?? 'none', stale, reasons,
     retroSignal: again.signal && !isFile(project, path.join(dir, 'retro.md')),
+    deliveryChecks: unchecked ? 'off' : 'on',
+    implementerRows: `${delivery.implementers.covered}/${delivery.implementers.ticked}`,
+    controllerImplemented: delivery.implementers.controller,
+    verifierDispatches: `${seen.dispatched}/${seen.observed}`,
+    preflight: preflightText(delivery.pre).replace(/^preflight /, ''),
+    repairLimit: limitText(delivery.limit),
   };
 }
 
@@ -273,7 +264,8 @@ function sweep(project, without = {}) {
 function changeLine(item) {
   const coverage = item.coverage ? COVERAGE.map(name => `${name}:${item.coverage[name]}`).join(',') : 'unreadable';
   const waits = item.waiting.length ? ` waiting=${item.waiting.join('; ')}` : '';
-  return `change ${item.id}: ${item.open ? 'open' : 'closed'} — ${item.reasons.join('; ') || 'nothing open'} | mandate=${item.mandate} unticked=${item.unticked} ready=${item.ready} coverage=${coverage} dispatches_open=${item.dispatchesOpen} verdict=${item.verdict} gate=${item.gate} retro_signal=${item.rework.signal ? 'yes' : 'no'}${waits}`;
+  const state = item.open ? 'open' : item.deliveryChecks === 'off' ? 'closed with the delivery checks off' : 'closed';
+  return `change ${item.id}: ${state} — ${item.reasons.join('; ') || 'nothing open'} | mandate=${item.mandate} unticked=${item.unticked} ready=${item.ready} coverage=${coverage} dispatches_open=${item.dispatchesOpen} verdict=${item.verdict} gate=${item.gate} retro_signal=${item.rework.signal ? 'yes' : 'no'}${waits} implementer_rows=${item.implementerRows} controller_implemented=${item.controllerImplemented} verifier_dispatches=${item.verifierDispatches} preflight=${item.preflight} repair_limit=${item.repairLimit}`;
 }
 
 const retroLine = item => `retro signal: change ${item.id} came back more than once (${item.rework.revisedPackages} package(s) revised, ${item.rework.repairRounds} repair round(s), ${item.rework.roundsWithoutProgress} without progress) and no retro.md records a retro; firefly retro takes the user naming it`;

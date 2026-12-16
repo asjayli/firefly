@@ -38,8 +38,8 @@ import { activeChangeIds, localPath, projectRoot } from './project-paths.mjs';
 const SNAPSHOT = fileURLToPath(new URL('./firefly-snapshot.sh', import.meta.url));
 const STATUSES = ['pass', 'fail', 'unverified', 'not-applicable'];
 const VERIFIERS = ['implementer', 'verifier'];
-const MAP_COLUMNS = ['Scenario', 'Check', 'Task', 'Verifier', 'Expected', 'Observed at', 'Candidate', 'Spec version'];
-const OBSERVATION_COLUMNS = ['Scenario', 'Check', 'Candidate', 'Spec', 'Observer', 'Status'];
+export const MAP_COLUMNS = ['Scenario', 'Check', 'Task', 'Verifier', 'Expected', 'Observed at', 'Candidate', 'Spec version'];
+export const OBSERVATION_COLUMNS = ['Scenario', 'Check', 'Candidate', 'Spec', 'Observer', 'Status'];
 // `TBD`, `TODO`, `xxx`, or a `<placeholder>` in angle brackets.
 const PLACEHOLDER = /\b(?:TBD|TODO|xxx)\b|<[A-Za-z][^<>]*>/;
 const HELP = `用法：firefly coverage <变更ID> [--root 目录] [--json]

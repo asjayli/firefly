@@ -128,6 +128,12 @@ check_forwarding() {
   fi
 }
 check_forwarding $'<new>\n<change>\n<report-export>' new report-export
+# The evidence ignore file follows a scaffold the backend made: a backend
+# that did not make one leaves nothing behind.
+if [[ -e "$tmp_dir/project/openspec/changes/report-export/evidence/.gitignore" ]]; then
+  echo 'an evidence ignore file was written after the backend failed' >&2
+  exit 1
+fi
 check_forwarding $'<list>\n<--json>' list --json
 new_change report-export
 check_forwarding $'<status>\n<--change>\n<report-export>\n<--json>' status report-export --json
