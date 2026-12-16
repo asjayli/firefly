@@ -174,3 +174,8 @@
 +stop: A required scenario the red keeps red has no honest check
 +verdict-or-state: or one that passes whatever the implementation does (point 10 of the `firefly-tasks` checks)
 +output: records the run as a dispatch of the review and the cause in the minutes
+
+# A Source line names the entry of its record file; every dispatch opens with
+# the worker instructions and the absolute path of the guide.
++input: The pointer names the file and then, after a comma, the entry
++output: Each dispatch opens with the [worker instructions](../../worker.md) and the absolute path of this guide

@@ -402,6 +402,8 @@ case "$subcommand" in
     fi
     limit_guard "$change"
     need note note
+    binding_guard
+    round_guard "$change"
     note="change: $change${release:+; released by $release}${note:+; $note}"
     row="| $(cell "$stamp") | $(cell "$round") | $(cell "$scenario") | $(cell "$progress") | $(cell "$implementer") | $(cell "$note") |"
     heading='## Repair budget'

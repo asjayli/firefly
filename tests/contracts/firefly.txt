@@ -232,3 +232,11 @@
 +output: Its `withdrawn <id>` row is appended with what was observed when a `complete` or `escalate` decision is carried out
 +trigger: by the procedure: the finish gate reads `## Retro rules` before it decides
 +trigger: by the user, because each endpoint is its own commission
+
+# An escalation is for someone outside the workflow; work the controller can
+# dispatch itself is not a blocker. An escalation that was passed is on the
+# record.
++verdict-or-state: A condition whose owner is someone outside the workflow is `blocked`
++verdict-or-state: A condition whose next action is a dispatch the controller can make itself is `ready`
++output: is said by `firefly open` and `firefly resume` as `escalation_passed`, and the final report lists it
++output: an escalation that the run passed, said as `escalation_passed`

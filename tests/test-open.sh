@@ -475,6 +475,10 @@ assert_contains "$output" 'change import: open — 1 lapsed record(s) | mandate=
 assert_contains "$output" 'stale import: the drill record names no spec version: it cannot be compared with the current'
 echo "ok open: a drill record without its facts is a lapsed record"
 
+# 7. An escalation on record that the run then passed, in its own file.
+# shellcheck source=open-escalation.sh
+source "$root/tests/cases/open-escalation.sh"
+
 # 4. Exit 2 is a misuse; a directory without an OpenSpec project is exit 1 and says what it takes.
 capture "$FIREFLY" open --root "$repo" --bogus
 assert_eq 2 "$STATUS"
@@ -488,7 +492,7 @@ STATUS=0
 (cd "$FIREFLY_TMP_DIR/plain-dir" && "$FIREFLY" open) > "$output" 2>&1 || STATUS=$?
 assert_eq 1 "$STATUS"
 assert_contains "$output" 'env: backend=ok openspec=uninitialized config=absent keeps=0'
-assert_contains "$output" 'open: no OpenSpec project here; firefly init takes the project owner naming it'
+assert_contains "$output" 'open: no OpenSpec project here; firefly init needs the user'"'"'s request; the workflow does not run it on its own'
 echo "negative: an unknown option, an empty --root and an unknown word exit 2; a directory with no OpenSpec project exits 1 and names what it takes"
 
 # 5. The hooks, in their own file.

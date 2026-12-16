@@ -46,6 +46,8 @@ Values:
                             on it: a task group number, or repair-<n>
   budget --release          where the decision to continue past the repair
                             limit is on record
+  budget --round            the next round of the change: one more than the
+                            last round on record for it
   gate --delivery-checks    off, the only value: a completion recorded without
                             the check against the records, which the row says
   observe --note            required: the conditions observed under (environment,
@@ -72,7 +74,8 @@ carries is handled as a failed dispatch.
 The note of a gate row opens with what the row is bound to, `change: <id>` or
 `mandate: <id>`, and the note of a budget row with `change: <id>`. The recorder
 writes it from the id it validated, so `firefly open` can tell open work from
-closed. The gate of a mandate without a change is recorded with
+closed; a `--note` that opens with either is rejected, the binding being
+written once. The gate of a mandate without a change is recorded with
 `--global --id <mandate id>`, which the ledger's `## Mandates` must already hold.
 
 The finish gate decides its own row. `--decision` may be left out: the row
@@ -148,6 +151,9 @@ Rejected with exit 2:
     prints (12 hex characters, `wt:` in front while uncommitted)
   - a --change without a directory openspec/changes/<id>; not inside a Git repository
   - a --round that is not a positive integer
+  - budget: a --round that is not the one after the last round on record for
+    the change
+  - budget or gate: a --note that opens with `change:` or `mandate:`
   - a --reservation not of the form <kind>:<text>:touches-required=<yes|no>
   - budget: a --release that is whitespace alone
   - a package identity, reviewer, agent, implementer or observer name that

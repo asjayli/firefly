@@ -146,3 +146,35 @@ limit_guard() {
     esac
   done <<< "$CHECKED"
 }
+
+# binding_guard — the note of a row the recorder binds to a change or to a
+# mandate is text beside the binding: the recorder writes `change: <id>` or
+# `mandate: <id>` itself, at the start of the row's note. A note given on the
+# command line that opens with either writes the binding twice, and a reader
+# of the ledger that splits the note at `;` reads the second as its text.
+# It is invalid input (exit 2).
+binding_guard() {
+  case "$note" in
+    change:*|mandate:*)
+      refuse "note already carries its binding: $note — the recorder writes it on the row itself; give the text alone" ;;
+  esac
+}
+
+# round_guard <change> — before a repair round is appended: its number is the
+# one after the last round on record for the change, so no two rounds share a
+# number and none is skipped. A number out of order is invalid input (exit 2).
+# Rows written before the recorder bound rows to a change are not counted.
+round_guard() {
+  local _lead _time number _scenario _progress _implementer noted last=0 on_record
+  set_ledger_if_any
+  while IFS='|' read -r _lead _time number _scenario _progress _implementer noted _rest; do
+    trim_cell number
+    trim_cell noted
+    [[ "$number" =~ ^[1-9][0-9]*$ ]] || continue
+    [[ "$noted" == "change: $1" || "$noted" == "change: $1;"* ]] || continue
+    (( number > last )) && last="$number"
+  done < <(ledger_rows '## Repair budget')
+  if [[ "$last" -eq 0 ]]; then on_record="no round is on record for change $1"
+  else on_record="$last is on record for change $1"; fi
+  [[ "$round" == "$(( last + 1 ))" ]] || refuse "round $round is not the next round: $on_record, so $(( last + 1 )) is next"
+}

@@ -12,7 +12,8 @@ const REQUIREMENT_HEADER_PATTERN = /^###\s+Requirement:\s*(.+)\s*$/i;
 const SCENARIO_HEADER_PATTERN = /^####\s+/;
 const METADATA_PATTERN = /^\*\*[^*]+\*\*:/;
 // Delta spec lint (firefly-propose guide, section 3): every scenario carries
-// a stable ID and one Source line; wording is judged by the two word lists.
+// a stable ID and one Source line that names the entry of its record file;
+// wording is judged by the two word lists.
 const SCENARIO_TITLE_PATTERN = /^####\s+Scenario\s*:/i;
 const SCENARIO_ID_PATTERN = /\((S-\d+)\)$/;
 const HEADING_PATTERN = /^#{2,4}\s+/;
@@ -125,10 +126,24 @@ function sourceLineIssues(relativePath, { index, text }, project) {
   return [];
 }
 
+// W3: a Source line names the entry of its record file after the path, as
+// `<path>, entry "<title>"`. One that names the file alone leaves a reader to
+// search it: a warning on each such line, never a failure. A line that is
+// already refused for its separator says nothing here.
+function sourceEntryWarning(relativePath, { index, text }) {
+  const content = text.match(SOURCE_LINE_PATTERN)[1].trim();
+  const dash = content.indexOf('—');
+  if (dash < 0) return undefined;
+  const rest = content.slice(dash).replace(/^—+/, '');
+  const comma = rest.search(/[,，]/);
+  if (comma >= 0 && rest.slice(comma + 1).trim()) return undefined;
+  return `${relativePath}:${index + 1} Source 未指明条目（W3：应形如 ${SOURCE_EXAMPLE}，逗号后写明引用的是记录文件里的哪一条）`;
+}
+
 // E1 and E2 over the delta sections: every scenario heading ends with a stable
 // ID that no other scenario of the same change uses, and the block up to the
-// next heading holds exactly one Source line.
-function scenarioIssues(relativePath, lines, ranges, delta) {
+// next heading holds exactly one Source line. `warnings` collects W3.
+function scenarioIssues(relativePath, lines, ranges, delta, warnings = []) {
   const issues = [];
   let scenario;
   const close = () => {
@@ -139,7 +154,11 @@ function scenarioIssues(relativePath, lines, ranges, delta) {
     } else if (scenario.sources.length > 1) {
       issues.push(`${location} Scenario 有 ${scenario.sources.length} 条 Source 行，每个场景恰有一条`);
     }
-    for (const source of scenario.sources) issues.push(...sourceLineIssues(relativePath, source, delta.project));
+    for (const source of scenario.sources) {
+      issues.push(...sourceLineIssues(relativePath, source, delta.project));
+      const warning = sourceEntryWarning(relativePath, source);
+      if (warning) warnings.push(warning);
+    }
     scenario = undefined;
   };
   for (const { start, end } of ranges) {
@@ -238,10 +257,11 @@ function inspectSpec(root, filePath, mainSpec, delta) {
   }
   if (!delta) return { issues, injections, warnings: [] };
   // The lint reads the staged content as copied, before any modal is injected.
+  const sourceWarnings = [];
   return {
-    issues: [...issues, ...scenarioIssues(relativePath, lines, ranges, delta)],
+    issues: [...issues, ...scenarioIssues(relativePath, lines, ranges, delta, sourceWarnings)],
     injections,
-    warnings: wordingWarnings(relativePath, lines, ranges),
+    warnings: [...wordingWarnings(relativePath, lines, ranges), ...sourceWarnings],
   };
 }
 

@@ -39,7 +39,7 @@ import { changeRows, epoch, ledger } from './ledger-summary.mjs';
 import { accepted } from './lapse.mjs';
 import { deliveryChecks, facts as deliveryFacts, preflightRefusals } from './gate-checks.mjs';
 import { findProjectRoot } from './project-paths.mjs';
-import { sweep } from './open.mjs';
+import { escalationText, sweep } from './open.mjs';
 
 const LEDGER = ['.superpowers', 'sdd', 'progress.md'];
 const HELP = `用法：firefly resume [变更ID] [--root 目录] [--json]
@@ -212,14 +212,14 @@ function resumeChange(project, id, candidate, known) {
     state,
     candidate: { sha: candidate, preflight: named.preflight, observation: named.observation, package: named.package, commits: named.commits, text: named.line },
     open: { unticked: item.unticked, dispatchesOpen: item.dispatchesOpen, repairLimit: item.repairLimit, preflight: item.preflight, coverage: item.coverage,
-      finishGate: item.gate, stale: item.stale, reworkSignal: item.rework.signal, deliveryChecks: item.deliveryChecks },
+      finishGate: item.gate, stale: item.stale, reworkSignal: item.rework.signal, deliveryChecks: item.deliveryChecks, escalationPassed: item.escalation },
     complete: { refused: checks.refusals, unchecked: checks.unchecked, receipt: checks.receipt },
   };  const lines = [
     `resume: change ${id} — mandate ${result.mandate.id || 'none'}${result.mandate.objective ? `, ${result.mandate.objective}` : ''}`,
     `ready: ${ready}`,
     `state: ${state.state} — ${state.why}`,
     `candidate: ${short(candidate)} is the worktree; ${result.candidate.text}`,
-    `open: unticked ${item.unticked}; dispatches not reconciled ${item.dispatchesOpen}; repair limit ${item.repairLimit}; preflight ${item.preflight}; coverage ${coverage}; finish gate ${item.gate}${lapsed}`,
+    `open: unticked ${item.unticked}; dispatches not reconciled ${item.dispatchesOpen}; repair limit ${item.repairLimit}; preflight ${item.preflight}; coverage ${coverage}; finish gate ${item.gate}${lapsed}${escalationText(item.escalation)}`,
     checks.refusals.length ? `complete would be refused: ${checks.refusals.join('; ')}`
       : checks.unchecked.length ? `complete: unchecked — ${checks.unchecked.join('; ')}` : `complete would be checked: nothing refuses it now (${checks.receipt})`,
     `next: ${state.next}`,
@@ -246,7 +246,7 @@ function main() {
     throw new Error(`无效参数：${positionals.join(' ')}。请运行 firefly resume --help 查看用法。`);
   }
   if (project === null) {
-    console.log('resume: no OpenSpec project here; firefly init takes the project owner naming it');
+    console.log("resume: no OpenSpec project here; firefly init needs the user's request; the workflow does not run it on its own");
     return 1;
   }
   // The snapshot is taken once: the report and the comparison read the same candidate.

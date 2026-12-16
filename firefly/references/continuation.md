@@ -15,6 +15,8 @@ The controller owns each dispatch through a terminal outcome. A progress report,
 | `verified` | The required outcome is established. Set `evidence` to its observation, artifact, integration commit or verdict reference. An artifact, a commit or a verdict reference alone does not establish a required outcome (contract, What a `pass` establishes). |
 | `blocked` | Existing authority, capabilities and remaining recovery paths cannot deliver the outcome. Set `reason` to the exact missing condition and `owner` to whoever can resolve it. |
 
+A condition whose owner is someone outside the workflow is `blocked`: its next action is a decision, an authority or a capability the controller cannot supply. A condition whose next action is a dispatch the controller can make itself is `ready`, whoever reported the gap: a reviewer that did not return, a verifier not yet dispatched and a check that can be rerun are work, not blockers. An escalation recorded and then passed — rows of the change written after its `escalate` gate row with no decision on record after it, a mandate recorded again, a release or a completion — is said by `firefly open` and `firefly resume` as `escalation_passed`, and the final report lists it.
+
 Set `dispatches.status` to `clear` once all dispatches are reconciled, `waiting` while any live or recoverable dispatch remains, or `blocked` when reconciliation requires an unavailable capability or new authority. For `waiting` supply an `evidence` reference. For `blocked` supply a `reason` and `owner`. Keep a waitable dispatch in `waiting` even when another dispatch is blocked.
 
 | Decision | Next action |

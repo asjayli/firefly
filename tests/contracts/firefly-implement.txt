@@ -292,3 +292,8 @@
 +output: Name the rows in flight: those `firefly coverage <change-id>` still lists as `missing` or `stale` on the candidate of step 1 after step 3
 +handoff: a `REVISE` cancels them, and an `ACCEPT` is recorded only once they are on record
 +handoff: the rows in flight with their designated verifiers for the `brief.md` of the package to list
+
+# The final report names an escalation that was passed, and a retro signal as
+# one line: the retro is still the user's to name.
++output: the report lists it: the escalation on record, when it was recorded, and what was done after it with no decision on record
++output: the report gives `firefly retro <change>` on a line of its own; the retro is the user's to name

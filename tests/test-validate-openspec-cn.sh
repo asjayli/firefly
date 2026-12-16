@@ -422,6 +422,21 @@ sed -i 's|user-words — openspec/think/2026-11-24-minutes.md|user-words —|' "
 run_lint "$empty_pointer_project" change
 assert_lint_failure "$delta_spec:9 Source 未给出需求记录文件"
 
+# W3: a Source line names the entry of its record file. One that names the
+# file alone is a warning on each such line, and the change still validates.
+no_entry_project="$tmp_dir/no-entry"
+cp -R "$project_dir" "$no_entry_project"
+sed -i -e 's|, entry "变更需求"||' -e 's|, entry "修改需求"||' "$no_entry_project/$delta_spec"
+FAKE_OPENSPEC_SCOPED=1 run_lint "$no_entry_project" change
+assert_exit_code "$lint_status" "0"
+assert_contains "$lint_output" "warning: $delta_spec:9 Source 未指明条目（W3："
+assert_contains "$lint_output" "warning: $delta_spec:19 Source 未指明条目（W3："
+if [[ "$(grep -c '^warning: ' <<< "$lint_output")" != 2 ]]; then
+  echo "FAIL: expected the two W3 warnings alone, got:" >&2
+  echo "$lint_output" >&2
+  exit 1
+fi
+
 # Accepted forms: a full-width comma, an absolute record path, and the Chinese
 # dash —— with no space around it.
 pointer_project="$tmp_dir/pointer-forms"

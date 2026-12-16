@@ -15,7 +15,7 @@ git -C "$bom" -c user.name=firefly -c user.email=firefly@example.invalid commit 
 printf '# Proposal\n\n## Mandate\n\n| Time | Mandate id | Objective | Permitted effects | Terminal condition |\n|---|---|---|---|---|\n%s\n' \
   '| 2026-12-01T00:00:00+0000 | delivered-1 | Deliver | edit src/ | accepted candidate |' > "$bom/openspec/changes/delivered/proposal.md"
 (cd "$bom" && "$RECORD" gate --change delivered --decision complete --required accepted --dispatches clear \
-  --condition 'accepted:verified:openspec/changes/delivered/evidence/e1.txt' --note 'change: delivered; accepted') > /dev/null 2>&1
+  --condition 'accepted:verified:openspec/changes/delivered/evidence/e1.txt' --note 'accepted') > /dev/null 2>&1
 if [[ "$(head -n 1 "$bom/$ledger")" != '## Finish gates'* ]]; then
   echo "FAIL: the recorder no longer starts the ledger with its first table on line 1; this case reads another ledger" >&2
   exit 1

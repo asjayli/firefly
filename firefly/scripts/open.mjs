@@ -18,7 +18,8 @@
 // groups, how many of them were the controller's own implementation, its
 // verifier rows against the observations on the candidate, the Preflight
 // section, and its repair limit. A completion recorded with the delivery
-// checks off is closed, and says so.
+// checks off is closed, and says so. An escalation on record that rows of the
+// change followed with no decision on record is said as passed.
 //
 // The command judges no candidate and writes no row. It takes the worktree
 // snapshot and the package versions through firefly-snapshot.sh, which is
@@ -131,6 +132,26 @@ function environment(project) {
 const waiting = gate => (gate?.Decision === 'wait' ? [...gate.Conditions.matchAll(/([A-Za-z0-9][\w.-]*)=waiting \(evidence: ([^)]*)\)/g)] : [])
   .map(([, id, evidence]) => `${id} (${evidence})`);
 
+// escalation <rows of a change> <mandate row> — an escalation on record that
+// the run then passed: its last `escalate` gate row, the rows of the change
+// written after it, and no decision on record after it. A decision is a
+// mandate row recorded again, a release of the repair limit or a completion.
+// The rows carry the second: one written in the second of the gate is not
+// read as after it.
+function escalation(rows, mandate) {
+  const gate = last(rows.gates.filter(row => row.Decision === 'escalate'));
+  if (!gate) return null;
+  const after = row => epoch(row.Time) > epoch(gate.Time);
+  const passed = [...rows.dispatches, ...rows.verdicts, ...rows.budget, ...rows.gates].filter(after);
+  const decided = rows.budget.some(row => after(row) && /(?:^|; )released by /.test(row.Note ?? ''))
+    || rows.gates.some(row => after(row) && row.Decision === 'complete')
+    || (Boolean(mandate) && after(mandate));
+  // Nothing followed the escalation: nothing was passed.
+  return !passed.length || decided ? null : { at: gate.Time, rows: passed.length };
+}
+
+export const escalationText = fact => (fact ? ` escalation_passed: yes — escalate at ${fact.at}, ${fact.rows} row(s) after it, no decision on record` : '');
+
 // change <project> <ledger tables> <drill records> <id> <candidate> — what
 // the carriers say about one active change.
 export function change(project, ledger, records, id, candidate) {
@@ -215,6 +236,7 @@ export function change(project, ledger, records, id, candidate) {
     verifierDispatches: `${seen.dispatched}/${seen.observed}`,
     preflight: preflightText(delivery.pre).replace(/^preflight /, ''),
     repairLimit: limitText(delivery.limit),
+    escalation: escalation(rows, mandate),
   };
 }
 
@@ -266,7 +288,7 @@ function changeLine(item) {
   const coverage = item.coverage ? COVERAGE.map(name => `${name}:${item.coverage[name]}`).join(',') : 'unreadable';
   const waits = item.waiting.length ? ` waiting=${item.waiting.join('; ')}` : '';
   const state = item.open ? 'open' : item.deliveryChecks === 'off' ? 'closed with the delivery checks off' : 'closed';
-  return `change ${item.id}: ${state} — ${item.reasons.join('; ') || 'nothing open'} | mandate=${item.mandate} unticked=${item.unticked} ready=${item.ready} coverage=${coverage} dispatches_open=${item.dispatchesOpen} verdict=${item.verdict} gate=${item.gate} retro_signal=${item.rework.signal ? 'yes' : 'no'}${waits} implementer_rows=${item.implementerRows} controller_implemented=${item.controllerImplemented} verifier_dispatches=${item.verifierDispatches} preflight=${item.preflight} repair_limit=${item.repairLimit}`;
+  return `change ${item.id}: ${state} — ${item.reasons.join('; ') || 'nothing open'} | mandate=${item.mandate} unticked=${item.unticked} ready=${item.ready} coverage=${coverage} dispatches_open=${item.dispatchesOpen} verdict=${item.verdict} gate=${item.gate} retro_signal=${item.rework.signal ? 'yes' : 'no'}${waits} implementer_rows=${item.implementerRows} controller_implemented=${item.controllerImplemented} verifier_dispatches=${item.verifierDispatches} preflight=${item.preflight} repair_limit=${item.repairLimit}${escalationText(item.escalation)}`;
 }
 
 const retroLine = item => `retro signal: change ${item.id} came back more than once (${item.rework.revisedPackages} package(s) revised, ${item.rework.repairRounds} repair round(s), ${item.rework.roundsWithoutProgress} without progress) and no retro.md records a retro; firefly retro takes the user naming it`;
@@ -300,7 +322,7 @@ function render(report, brief = false, all = false) {
   const env = report.environment;
   const counts = report.counts;
   const head = [`env: backend=${env.backend} openspec=${env.openspec} config=${env.config}${env.configError ? ` (${env.configError})` : ''} keeps=${env.keeps}`];
-  if (env.openspec === 'uninitialized') return [...head, 'open: no OpenSpec project here; firefly init takes the project owner naming it'];
+  if (env.openspec === 'uninitialized') return [...head, "open: no OpenSpec project here; firefly init needs the user's request; the workflow does not run it on its own"];
   const summary = `open: changes=${counts.changes} open=${counts.open} dispatches_open=${counts.dispatchesOpen} global_open=${counts.globalOpen} stale=${counts.stale} rules_active=${counts.rulesActive} unreadable_rules=${counts.unreadableRules} unreadable_tables=${counts.unreadableTables} unbound_rows=${counts.unbound}`;
   const items = itemLines(report, all);
   if (brief) return [...head, summary, ...items.slice(0, 3)];
@@ -347,7 +369,7 @@ function hookGate(project, values) {
 // hook <values> <project|null> — the few lines a mandatory command prints
 // beside its own work. Never more than five.
 function hook(values, project) {
-  if (!project) return values.hook === 'snapshot' ? [] : ['open: no OpenSpec project here, so nothing is listed; firefly init takes the project owner naming it'];
+  if (!project) return values.hook === 'snapshot' ? [] : ["open: no OpenSpec project here, so nothing is listed; firefly init needs the user's request; the workflow does not run it on its own"];
   if (values.hook === 'mandate') return render(sweep(project, { change: values.change, mandate: values.mandate }), true);
   if (values.hook === 'ready') {
     const { spec, errors, warnings } = structure(project, values.change);

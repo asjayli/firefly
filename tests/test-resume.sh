@@ -267,5 +267,20 @@ expect 1 'complete would be refused: unticked: 1 task item(s) of change stale'
 expect 1 'next: firefly-implement, "## Stop and escalate": the completion on record would be refused now, for the reason(s) on the complete line'
 echo "ok resume: a completion on record that the records do not hold is said so, and the next step is the stop"
 
+# 11. An escalation on record that rows of the change followed, with no
+#     decision on record after it, is said on the open line.
+make_change passed
+"$RECORD" mandate --change passed --id passed-delivery --objective "Deliver passed" --effects "edit src/" --terminal "accepted candidate" > /dev/null 2>&1
+"$RECORD" gate --change passed --decision escalate --required accepted --dispatches blocked \
+  --condition "accepted:blocked:the reviewer named a decision of the requester" > /dev/null 2>&1
+capture "$FIREFLY" resume passed
+assert_not_contains "$output" 'escalation_passed'
+sleep 1
+"$RECORD" dispatch --change passed --package "passed@111111111111.1" --role reviewer --agent rev --status sent > /dev/null 2>&1
+capture "$FIREFLY" resume passed
+expect 1 'escalation_passed: yes — escalate at '
+assert_contains "$output" ', 1 row(s) after it, no decision on record'
+echo "ok resume: an escalation that rows of the change followed with no decision on record is said as passed"
+
 echo "resume test passed"
 rm -rf "$FIREFLY_TMP_DIR"

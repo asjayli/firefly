@@ -150,6 +150,7 @@ gate_row() {
     done
   fi
   gate_decide
+  binding_guard
   note="$BINDING${note:+; $note}"
   [[ "$DECIDED_BY_GATE" != yes ]] || note="$note; decided by the gate"
   gate_checks

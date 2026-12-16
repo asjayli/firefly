@@ -211,6 +211,11 @@ expect_text 'It parses no task group and no dependency: the next step names `fir
 #     waits on them is part of pending-verdict.
 expect_text "the designated verifiers' observations completed or those still to come listed in the first package as in flight"
 expect_text 'for the observations a first package lists as in flight before a verdict row that waits is written'
+# 3h. A note that opens with its binding is refused, a repair round is the one
+#     after the last on record, and an escalation that was passed is said.
+expect_text 'A `--note` that opens with either is refused with exit 2: the binding is written once, by the recorder'
+expect_text "The \`--round\` of a budget row is the one after the last round on record for the change"
+expect_text 'an escalation that rows of the change followed with no decision on record, said as `escalation_passed`'
 echo "handoff contract: Recording section lists the seven subcommands"
 
 # expect_absent <text> — a retired rule must not come back.

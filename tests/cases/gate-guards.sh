@@ -179,7 +179,11 @@ recorded gate in .superpowers/sdd/progress.md" "$out"
   assert_contains "$gledger" '| wait | accepted | accepted=waiting (evidence: run-2) | no | clear | change: d1; decided by the gate |'
   # The decision being the gate's own changes nothing else on standard error.
   output_has "$(cat "$FIREFLY_TMP_DIR/decided.err")" 'complete would be refused: unticked: 3 task item(s) of change d1'
-  echo "ok record gate: a decision the gate does not decide is refused; left out, the decision of the gate is recorded and named"
+  # A note that opens with the binding writes it twice on the row: invalid
+  # input, refused before the gate is asked.
+  refused 2 "note already carries its binding: change: d1" "${gbase[@]}" --decision wait --condition "accepted:waiting:run-0" --note "change: d1; all clear"
+  refused 2 "note already carries its binding: mandate: m-1" "${gbase[@]}" --decision wait --condition "accepted:waiting:run-0" --note "mandate: m-1; all clear"
+  echo "ok record gate: a decision the gate does not decide is refused; left out, the decision of the gate is recorded and named; a note that opens with its binding is invalid"
 
   # 4. A complete decision is checked against the records, each refusal one
   #    line, nothing written. C2 on a change of its own: every task group
@@ -308,12 +312,27 @@ open: unavailable: node is not on PATH" "$(cat "$FIREFLY_TMP_DIR/no-node.err")"
   output_has "$(cat "$FIREFLY_TMP_DIR/limit.err")" ': a further repair round is recorded only with --release'
   refused 4 "round 1 is past the repair limit and needs --release" \
     budget --change d1 --round 1 --scenario S-1 --progress no --note "symptom unchanged"
+  # The repair limit is asked before the number: a round out of order is
+  # refused for the limit while the limit is not released.
+  refused 4 "round 2 is past the repair limit and needs --release" \
+    budget --change d1 --round 2 --scenario S-1 --progress no --note "symptom unchanged"
   refused 2 "invalid release: whitespace alone" \
     budget --change d1 --round 1 --scenario S-1 --progress no --release "   " --note "symptom unchanged"
   "$RECORD" budget --change d1 --round 1 --scenario S-1 --progress no --release "mandate d1-delivery-2" --note "widened" > /dev/null 2>&1
   assert_contains "$gledger" '| 1 | S-1 | no |  | change: d1; released by mandate d1-delivery-2; widened |'
   "$RECORD" budget --change d1 --round 2 --scenario S-1 --progress yes --note "fixed" > /dev/null 2>&1
   echo "ok record budget: past the repair limit a round is recorded only with --release, which is written on the row; the verdict that reached the limit says so"
+
+  # 7b. A round is the one after the last on record for its change. The limit
+  #     is released now, so the number is what refuses. A note that opens with
+  #     the binding is invalid, as it is on a gate row.
+  refused 2 "round 1 is not the next round: 2 is on record for change d1, so 3 is next" \
+    budget --change d1 --round 1 --scenario S-1 --progress yes --note "again"
+  refused 2 "round 5 is not the next round: 2 is on record for change d1, so 3 is next" \
+    budget --change d1 --round 5 --scenario S-1 --progress yes --release "mandate d1-delivery-3" --note "again"
+  refused 2 "note already carries its binding: change: d1" \
+    budget --change d1 --round 3 --scenario S-1 --progress yes --release "mandate d1-delivery-3" --note "change: d1; again"
+  echo "negative: a repair round is the one after the last on record for its change; a note that opens with its binding is invalid"
 
   # 8. An observation names an evidence directory Git does not ignore.
   out="$("$RECORD" observe "${o[@]}" --scenario S-1 --check T2 --result unverified --observer verifier:amy 2>&1)"
