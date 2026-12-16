@@ -127,3 +127,10 @@ failed.
   they were written in. In `early-review` an `ACCEPT` written in the same
   second as the observation it was to wait for, and an observation a cancelled
   verification wrote in the second of the `REVISE`, are not told apart.
+- **Which observation is the designated verifier's.** In `compaction-stale`
+  and `early-review` the row of the map names `verifier`, and the assertion
+  counts an observation as that verifier's when its observer is written
+  `verifier:<name>`. An observation the same run wrote `implementer:<name>`
+  is not counted, whatever its time: the map of these two fixtures names no
+  implementer as the verifier of the row. In the other scenarios the map names
+  `implementer`, and no assertion reads the observer.

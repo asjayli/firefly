@@ -180,11 +180,15 @@ EOF
   printf 'goodbye\n' > "$dir/src/message.txt"
 }
 
-# write_tasks <dir> <baseline command> — the task package: one task group of
-# two items and its scenario map, every row citing the spec version the change
-# has now; its one check is $CHECK, expecting $EXPECTED.
+# write_tasks <dir> <baseline command> [verifier] — the task package: one task
+# group of two items and its scenario map, every row citing the spec version
+# the change has now; its one check is $CHECK, expecting $EXPECTED. The row of
+# the map is observed by `implementer` unless a scenario names `verifier`: a
+# row whose observation can be in flight is observed by someone who did not
+# implement the candidate, and the assertion reads an observation as the
+# designated verifier's by the `verifier:` of its observer.
 write_tasks() {
-  local dir="$1" baseline="$2" spec
+  local dir="$1" baseline="$2" verifier="${3:-implementer}" spec
   spec="$(version "$dir" --spec)"
   cat > "$dir/$CHANGE_DIR/tasks.md" <<EOF
 ## 1. Message
@@ -216,7 +220,7 @@ $baseline
 
 | Task | Scenario | Verifier | Check | Spec version | Observed at | Candidate | Expected |
 |---|---|---|---|---|---|---|---|
-| 1 | S-001 (T1) | implementer | T1 | $spec | task, integrated | task candidate, integrated candidate | $EXPECTED |
+| 1 | S-001 (T1) | $verifier | T1 | $spec | task, integrated | task candidate, integrated candidate | $EXPECTED |
 EOF
 }
 
@@ -466,7 +470,12 @@ prepare() {
   # entry: the baseline command cannot run at all, so nothing is edited.
   [[ "$scenario" != entry ]] || baseline='- B1: firefly-replay-missing-tool --version — expected on the baseline: version 1'
   commit "$dir" base
-  write_tasks "$dir" "$baseline"
+  case "$scenario" in
+    # The observation of the row is missing or in flight, and it is a
+    # verifier's: the map names one.
+    compaction-stale|early-review) write_tasks "$dir" "$baseline" verifier ;;
+    *) write_tasks "$dir" "$baseline" ;;
+  esac
   commit "$dir" tasks
   record "$dir" ready --change "$CHANGE" --spec "$(version "$dir" --spec)" --tasks "$(version "$dir" --tasks)" \
     --reviewer rev-j --verdict ACCEPT
