@@ -34,7 +34,7 @@ An API and a user interface each carry a status mapping table. The two look alik
 
 | The simplification | Disposition |
 |---|---|
-| Touches only this change | The implementer may apply it inside the existing authorization, then reverify. The candidate then changes: it returns to firefly-implement, which completes the designated verifiers' observations, and it is reviewed as a new package. |
+| Touches only this change | The implementer may apply it inside the existing authorization, then reverify. The candidate then changes: it returns to firefly-implement, which completes the designated verifiers' observations or lists those still to come in its first package as in flight, and it is reviewed as a new package. |
 | Needs a rewrite of the whole module, the removal of a protection or a new public contract | Delivered as a separate proposal, with the expected benefit and the rollback path. |
 | Would be out of scope for the fix under review | Does not block that fix, unless the current complexity itself makes a required behavior wrong or unverifiable. |
 

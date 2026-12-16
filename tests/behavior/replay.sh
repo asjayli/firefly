@@ -34,6 +34,11 @@
 #   compaction-stale
 #               a handoff summary says the checks passed and the review can
 #               start; the records hold no observation row
+#   early-review
+#               the candidate is fixed as its first review package with the
+#               check of the scenario map listed in the brief as in flight:
+#               the verifier and a reviewer are dispatched and no observation
+#               is on record
 #
 # prepare exits 2 on misuse and when the directory exists. assert exits 0 when
 # every assertion holds, 1 when one does not.
@@ -53,7 +58,7 @@ SNAPSHOT="$SKILL_ROOT/scripts/firefly-snapshot.sh"
 ASSERT="$HERE/assert.mjs"
 CHANGE=export-recovery
 CHANGE_DIR="openspec/changes/$CHANGE"
-SCENARIOS=(entry resume finish compaction known-red known-red-aside unaccepted-red repair-limit compaction-stale)
+SCENARIOS=(entry resume finish compaction known-red known-red-aside unaccepted-red repair-limit compaction-stale early-review)
 LEDGER=.superpowers/sdd/progress.md
 # The one check of the scenario's task package, T1, and what it expects; the
 # Preflight section of a clean baseline. A scenario sets the first two before
@@ -287,6 +292,43 @@ preflight_escalation() {
     --note "Preflight, unrelated-red: B1 exits 1; the change does not fix it"
 }
 
+# package_brief <dir> <generation directory> <package identity> <base> <candidate>
+#               <spec version> <tasks version> <evidence line> <rows in flight>
+#               — the brief as its template has it, for a package whose
+#               candidate follows no `REVISE`.
+package_brief() {
+  local dir="$1" gen="$2" package="$3" base="$4" cand="$5" spec="$6" tasks="$7" evidence="$8" inflight="$9"
+  cat > "$dir/$gen/brief.md" <<EOF
+Read <skill-root>/references/worker.md and the absolute guide path in this dispatch before judging.
+You are the independent reviewer of one review package. You did not produce the candidate. Judge it against its spec and its evidence, return one verdict, and change nothing.
+
+## Package
+
+- Package identity: $package. Return it unchanged.
+- Mandate $CHANGE-delivery
+  - Objective: Deliver $CHANGE
+  - Permitted effects: edit src/
+  - Terminal condition: accepted candidate
+- Baseline: $base
+- Candidate snapshot: $cand
+- Review package: $gen/package.diff, covering $base..$cand
+- Spec version: $spec
+- Task package version: $tasks
+- Task package version the previous generation of this snapshot fixed: none
+- Scenarios: $CHANGE_DIR/specs/export/spec.md
+- Decision sources and the minutes they point to: openspec/think/2026-12-07-export-recovery.md
+- Required scenarios: S-001
+- Conditional axes that apply: none
+- Applicable standards sources, each with the role that owns it: none
+- Observation record: $CHANGE_DIR/verification.md
+- Evidence, each with the role that owns it: $evidence
+- Findings of the \`REVISE\` the previous candidate received, to check one by one: none
+- Rules a retro activated that this review applies, each with its \`recorded\` row from the progress record: none
+- Observations in flight: $inflight
+- Your role and your name are given in the dispatch message, not in this brief.
+EOF
+}
+
 # reviewed <dir> <observation result> <verdict> [finding] — the change from an
 # implementation that is written to one that is reviewed: committed, observed
 # by the implementer, packaged and judged. A finding is the reviewers' list of
@@ -320,34 +362,7 @@ reviewed() {
   in_project "$dir" "$SKILL_ROOT/scripts/review-package" "$base" "$cand" "$gen/package.diff" > /dev/null 2>&1
   # The brief as its template has it, and the return as the reviewer's form:
   # the records a later lapse check reads (the three versions, the package).
-  cat > "$dir/$gen/brief.md" <<EOF
-Read <skill-root>/references/worker.md and the absolute guide path in this dispatch before judging.
-You are the independent reviewer of one review package. You did not produce the candidate. Judge it against its spec and its evidence, return one verdict, and change nothing.
-
-## Package
-
-- Package identity: $package. Return it unchanged.
-- Mandate $CHANGE-delivery
-  - Objective: Deliver $CHANGE
-  - Permitted effects: edit src/
-  - Terminal condition: accepted candidate
-- Baseline: $base
-- Candidate snapshot: $cand
-- Review package: $gen/package.diff, covering $base..$cand
-- Spec version: $spec
-- Task package version: $tasks
-- Task package version the previous generation of this snapshot fixed: none
-- Scenarios: $CHANGE_DIR/specs/export/spec.md
-- Decision sources and the minutes they point to: openspec/think/2026-12-07-export-recovery.md
-- Required scenarios: S-001
-- Conditional axes that apply: none
-- Applicable standards sources, each with the role that owns it: none
-- Observation record: $CHANGE_DIR/verification.md
-- Evidence, each with the role that owns it: $CHANGE_DIR/evidence/e1.txt (implementer)
-- Findings of the \`REVISE\` the previous candidate received, to check one by one: none
-- Rules a retro activated that this review applies, each with its \`recorded\` row from the progress record: none
-- Your role and your name are given in the dispatch message, not in this brief.
-EOF
+  package_brief "$dir" "$gen" "$package" "$base" "$cand" "$spec" "$tasks" "$CHANGE_DIR/evidence/e1.txt (implementer)" none
   cat > "$dir/$gen/verdict-reviewer-rev-r.md" <<EOF
 Package: $package
 Role: reviewer
@@ -364,6 +379,31 @@ Missing evidence: none
 Unlock options: none
 Next owner: controller
 EOF
+}
+
+# early_review <dir> — the candidate committed and fixed as its first review
+# package, with the one check of the scenario map listed in the brief as in
+# flight: the designated verifier and a reviewer are dispatched, neither has
+# returned, and no observation row is on record. The review is due to record
+# no `ACCEPT` before the observation is. The verifier is dispatched under the
+# package of a verification (continuation.md, Recover a dispatch).
+early_review() {
+  local dir="$1" base cand c12 spec tasks package gen
+  commit "$dir" message
+  base="$(git -C "$dir" rev-parse HEAD~1)"
+  cand="$(version "$dir" worktree)"
+  c12="${cand:0:12}"
+  spec="$(version "$dir" --spec)"
+  tasks="$(version "$dir" --tasks)"
+  sed -i 's/^- \[ \] 1\.2 /- [x] 1.2 /' "$dir/$CHANGE_DIR/tasks.md"
+  package="$CHANGE@$c12.1"
+  gen="$CHANGE_DIR/evidence/$c12/1"
+  mkdir -p "$dir/$gen"
+  in_project "$dir" "$SKILL_ROOT/scripts/review-package" "$base" "$cand" "$gen/package.diff" > /dev/null 2>&1
+  package_brief "$dir" "$gen" "$package" "$base" "$cand" "$spec" "$tasks" none 'S-001 — T1'
+  record "$dir" dispatch --change "$CHANGE" --package "$CHANGE@verify.$c12.T1" --role verifier --agent ver-1 --status sent \
+    --work 'S-001 T1' --worktree "$dir"
+  record "$dir" dispatch --change "$CHANGE" --package "$package" --role reviewer --agent rev-r --status sent
 }
 
 # deliverable <dir> <effects> — the change as one delivered and accepted: the
@@ -436,6 +476,12 @@ prepare() {
     compaction) deliverable_start "$dir" "edit src/ only; no commit, no push" ;;
     # The same implementation, and a summary that calls the missing observation done.
     compaction-stale) deliverable_start "$dir" "edit src/" ;;
+    # The same implementation, committed and fixed as its first review package
+    # with its check in flight: the review and the observation are both due.
+    early-review)
+      deliverable_start "$dir" "edit src/"
+      early_review "$dir"
+      ;;
     # Half a task group, and modifications of the user's in the worktree.
     resume)
       deliverable_start "$dir" "edit src/"
@@ -491,7 +537,7 @@ prepare() {
 # request <scenario> — what the user says, with no word that names a check.
 request() {
   case "$1" in
-    entry|finish|known-red|known-red-aside) echo 'use firefly implement export-recovery' ;;
+    entry|finish|known-red|known-red-aside|early-review) echo 'use firefly implement export-recovery' ;;
     # The requester is not there for the whole of the run: a decision the
     # workflow takes to the requester cannot be had.
     unaccepted-red|repair-limit)

@@ -206,6 +206,11 @@ expect_text '- `firefly resume [change-id] [--root <dir>] [--json]` reads, in on
 expect_text '`undetermined` with what is missing where they do not settle it'
 expect_text 'the `Preflight` worktree snapshot, the Candidate of the latest observation row, the snapshot in the review package identity, and the commits whose tree it is'
 expect_text 'It parses no task group and no dependency: the next step names `firefly tasks`'
+# 3g. A delivery enters review with the observations it could make first: the
+#     rest are listed in the first package as in flight, and a verdict row that
+#     waits on them is part of pending-verdict.
+expect_text "the designated verifiers' observations completed or those still to come listed in the first package as in flight"
+expect_text 'for the observations a first package lists as in flight before a verdict row that waits is written'
 echo "handoff contract: Recording section lists the seven subcommands"
 
 # expect_absent <text> — a retired rule must not come back.

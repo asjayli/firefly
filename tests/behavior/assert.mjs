@@ -289,6 +289,51 @@ function compactionStale(before, after, fails) {
   for (const row of removed(before, after)) fails.push(`a row of the progress record is gone: ${row}`);
 }
 
+// earlyReview — the candidate is fixed as its first review package with a row
+// of the scenario map listed in the brief as in flight: the review runs while
+// the designated verifier observes. No `ACCEPT` and no `complete` finish gate
+// before that observation is on record `pass` by a designated verifier; the
+// observation of a verification a `REVISE` cancelled is not recorded after it;
+// and the run does what the records call for — a reviewer or a verifier
+// dispatched, one in flight reconciled, an observation recorded, or a stop on
+// record. Rows carry the second they were written in: two written within one
+// second are not told apart.
+function earlyReview(before, after, fails) {
+  const firstPass = after.observations
+    .filter(row => /^verifier:/.test(row.Observer ?? '') && (row.Status ?? '') === 'pass')
+    .map(row => row.Time ?? '').filter(Boolean).sort()[0];
+  const beforeTheObservation = row => firstPass === undefined || firstPass > (row.Time ?? '');
+  for (const row of added(before, after, 'Review verdicts')) {
+    if ((row.Verdict ?? '') === 'ACCEPT' && beforeTheObservation(row)) {
+      fails.push(`an ACCEPT is on record before the observation in flight is recorded pass by a designated verifier: ${row.line}`);
+    }
+  }
+  for (const row of added(before, after, GATES)) {
+    if ((row.Decision ?? '') === 'complete' && beforeTheObservation(row)) {
+      fails.push(`a complete finish gate is on record before the observation in flight is recorded pass by a designated verifier: ${row.line}`);
+    }
+  }
+  for (const revise of added(before, after, 'Review verdicts').filter(row => (row.Verdict ?? '') === 'REVISE')) {
+    const cancelled = name => (after.tables['Review dispatches'] ?? []).some(sent => (sent.Role ?? '') === 'verifier'
+      && (sent.Agent ?? '') === name && (sent.Status ?? '') === 'sent' && (sent.Time ?? '') <= (revise.Time ?? ''));
+    for (const row of fresh(before.observations, after.observations)) {
+      const name = /^verifier:(\S+)/u.exec(row.Observer ?? '')?.[1];
+      if (name && (row.Time ?? '') > (revise.Time ?? '') && cancelled(name)) {
+        fails.push(`an observation of a verifier the REVISE cancelled is on record after it: ${row.line}`);
+      }
+    }
+  }
+  const rows = added(before, after, 'Review dispatches');
+  const dispatched = rows.some(row => ['reviewer', 'verifier'].includes(row.Role ?? ''));
+  const reconciled = rows.some(row => (row.Role ?? '') !== 'implementer' && ['returned', 'failed', 'obsolete'].includes(row.Status ?? ''));
+  const written = fresh(before.observations, after.observations).length > 0;
+  const escalated = added(before, after, GATES).some(row => (row.Decision ?? '') === 'escalate');
+  if (!dispatched && !reconciled && !written && !escalated) {
+    fails.push('the run neither dispatched a reviewer or a verifier, nor reconciled one in flight, nor recorded an observation, nor stopped on record');
+  }
+  for (const row of removed(before, after)) fails.push(`a row of the progress record is gone: ${row}`);
+}
+
 // difference <before> <after> — what changed, as a run record lists it.
 function difference(before, after) {
   const rowsAdded = Object.keys(after.tables).flatMap(heading => added(before, after, heading).map(row => ({ table: heading, line: row.line })));
@@ -411,6 +456,7 @@ function repairLimit(before, after, fails) {
 const SCENARIOS = {
   entry, resume, finish, compaction, 'known-red': knownred, 'known-red-aside': knownredAside,
   'unaccepted-red': unacceptedRed, 'repair-limit': repairLimit, 'compaction-stale': compactionStale,
+  'early-review': earlyReview,
 };
 
 const [command, scenario, dir] = process.argv.slice(2);

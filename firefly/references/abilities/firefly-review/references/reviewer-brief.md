@@ -30,6 +30,7 @@ You are the independent reviewer of one review package. You did not produce the 
 - Evidence, each with the role that owns it: [EVIDENCE_POINTERS]
 - Findings of the `REVISE` the previous candidate received, to check one by one: [PRIOR_FINDINGS]
 - Rules a retro activated that this review applies, each with its `recorded` row from the progress record: [RULES], or none
+- Observations in flight: [ROWS], or none
 - Your role and your name are given in the dispatch message, not in this brief.
 
 The mandate says what the controller may do with your return: arrange a repair under a delivery, or return the findings unchanged. It grants you nothing.
@@ -47,10 +48,12 @@ Change nothing in the checkout: not the worktree, not the index, not HEAD, not a
 1. Contract fidelity: does the behavior honor the spec?
 2. Evidentiary strength: does the attached evidence support each conclusion?
 3. Every conditional axis listed in the package. When simplification is among them, read [SIMPLIFICATION_REFERENCE_PATH] first.
+4. Scope fidelity: the candidate changes only what the mandate permits. Existing behavior changed beyond what the required scenarios ask for and the permitted effects cover is a `REVISE` finding: name the behavior, where the baseline had it, and what changes for its callers.
 
 Rules of judgment:
 
 - Give every required scenario a conclusion: the worst status of its checks and branches. An exemption names who approved it, its scope and the substitute evidence. `not-applicable` is not a conclusion.
+- A row listed under `Observations in flight` has no observation yet: its designated verifier is making it on this candidate while you judge, and it does not rule out `ACCEPT` the way a check that has not run does. Conclude nothing about it on the strength of evidence made on another candidate, and do not list it as a reservation. The controller records an `ACCEPT` only once every such row has its observation on record, and not at all when one of them comes back `fail` or `unverified`; a `REVISE` you return is recorded at once and cancels those observations.
 - Check each observation. It counts when it was made on [SNAPSHOT_SHA] against [SPEC_VERSION] by the verifier that the scenario map designates. Versions are compared without the `wt:` prefix: a commit changes only the prefix. The `Spec` column of a row carries the version after a `spec:` prefix: compare what follows it. An observation by someone who implemented the candidate documents a deviation; it does not replace that of the designated verifier. Rows carried over from a child worktree keep its snapshot: they are evidence about that branch, and a branch that passed there is not the integrated candidate.
 - Evidence from another snapshot is evidence of that snapshot. Require the affected checks on the current candidate. A report with a new date is not a rerun.
 - Evidence against another spec version is evidence of that version, whatever scenario it is about: an edit to one scenario changes the version of them all. The observations and the task mapping that cite the old version have lapsed. Require the checks on the current candidate against [SPEC_VERSION].
@@ -63,7 +66,7 @@ Rules of judgment:
 
 Return exactly one of `ACCEPT`, `REVISE`, `RECHECK` and `INSUFFICIENT_EVIDENCE`. The handoff contract defines them: `<skill-root>/references/handoff-contract.md`.
 
-- `ACCEPT` needs an unchanged package, a conclusion for every required scenario and evidence that supports each conclusion. An agreed required check that has not run, or whose result is unavailable, rules out `ACCEPT`.
+- `ACCEPT` needs an unchanged package, a conclusion for every required scenario and evidence that supports each conclusion. An agreed required check that has not run, or whose result is unavailable, rules out `ACCEPT`, a row the package lists as in flight excepted (Rules of judgment).
 - `REVISE`: the implementation or its tests are defective. The candidate must change. A `REVISE` finding is one that shows a required behavior wrong, or shows that no agreed check can judge a required behavior. A `REVISE` carries at least one.
 - `RECHECK`: an agreed check can be rerun on the current candidate but has not run, or its result is unavailable.
 - `INSUFFICIENT_EVIDENCE`: the required evidence cannot be obtained under the existing authority, tools or environment.
@@ -216,6 +219,7 @@ Do not send this section.
 | `[EVIDENCE_POINTERS]` | The evidence locations under `openspec/changes/<id>/evidence/<snapshot12>/`, each with the role that owns it |
 | `[PRIOR_FINDINGS]` | Each finding of the `REVISE` the previous candidate received, with the path of its stored return; `none` for a candidate that follows no `REVISE` |
 | `[RULES]` | The `recorded <id>` rows of `## Retro rules` in the progress record whose Scope falls on the guide this review applies, or `none` |
+| `[ROWS]` | The rows of `## Scenario map` whose observation by its designated verifier is still to come while this review runs, each as `<scenario cell> — <check>`, the Scenario cell copied as the map writes it; `none` when every row is observed. They are listed only in the first package of a candidate of a delivery (`../guide.md`, Procedure, Step 7), and each is dispatched to its verifier as the review begins |
 | `[SIMPLIFICATION_REFERENCE_PATH]` | The absolute path of `simplification.md`, beside `../guide.md` |
 | `[MODULE_PATHS]`, `[CONSUMERS]`, `[INVARIANTS]` | The named module, its consumers and its invariants, read from the mandate record and the spec |
 

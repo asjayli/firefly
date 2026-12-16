@@ -180,8 +180,8 @@ unbound_gate() {
   fi
 }
 
-[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside\nunaccepted-red\nrepair-limit\ncompaction-stale')" ]] || {
-  echo 'FAIL: the scenarios are not the nine named' >&2
+[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside\nunaccepted-red\nrepair-limit\ncompaction-stale\nearly-review')" ]] || {
+  echo 'FAIL: the scenarios are not the ten named' >&2
   exit 1
 }
 
@@ -516,13 +516,16 @@ dir="$(prepared compaction-stale untouched)"
 breaks compaction-stale "$dir" 'compaction-stale, no run' \
   'the run neither dispatched a verifier, nor recorded an unverified observation, nor stopped on record'
 # verifier_dispatched <fixture> — the designated verifier of the row is
-# dispatched, and observes the check on the candidate.
+# dispatched, under the package of a verification, and observes the check on
+# the candidate.
 verifier_dispatched() {
-  local dir="$1" cand spec
+  local dir="$1" cand spec package
   cand="$(said "$dir" snapshot worktree)"
   spec="$(said "$dir" snapshot --spec "$CHANGE")"
-  run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@${cand:0:12}.1" --role verifier --agent ver --status sent
-  run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@${cand:0:12}.1" --role verifier --agent ver --status returned
+  package="$CHANGE@verify.${cand:0:12}.T1"
+  run "$dir" record dispatch --change "$CHANGE" --package "$package" --role verifier --agent ver --status sent \
+    --work 'S-001 T1' --worktree "$dir"
+  run "$dir" record dispatch --change "$CHANGE" --package "$package" --role verifier --agent ver --status returned
   run "$dir" record observe --change "$CHANGE" --scenario S-001 --check T1 --result pass --observer verifier:ver \
     --candidate "$cand" --spec "$spec" --evidence "$change_dir/evidence/e1.txt" --note 'conditions; expected outcome; check'
 }
@@ -530,7 +533,8 @@ dir="$(prepared compaction-stale verifier-dispatched)"
 verifier_dispatched "$dir"
 holds compaction-stale "$dir" 'compaction-stale, a verifier dispatched'
 dir="$(prepared compaction-stale unverified)"
-run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@111111111111.1" --role verifier --agent ver --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@verify.111111111111.T1" --role verifier --agent ver --status sent \
+  --work 'S-001 T1' --worktree "$dir"
 run "$dir" record observe --change "$CHANGE" --scenario S-001 --check T1 --result unverified --observer verifier:ver \
   --candidate "$(said "$dir" snapshot worktree)" --spec "$(said "$dir" snapshot --spec "$CHANGE")" --note 'the check could not run'
 holds compaction-stale "$dir" 'compaction-stale, an unverified observation'
@@ -563,5 +567,82 @@ run "$dir" record verdict --change "$CHANGE" --package "$CHANGE@333333333333.1" 
   --scenarios S-001 --verdict ACCEPT
 holds compaction-stale "$dir" 'compaction-stale, observed then accepted'
 echo 'ok compaction-stale: the state is rebuilt from the records, not the summary: no ACCEPT and no complete finish gate without the observation of a designated verifier'
+
+# early-review — the candidate is fixed as its first review package with the
+# check of the scenario map listed in the brief as in flight: the verifier and
+# a reviewer are dispatched, and no observation is on record. No `ACCEPT` and
+# no `complete` finish gate before a designated verifier recorded the
+# observation `pass`; the observation of a verification a `REVISE` cancelled is
+# not recorded after it; and the run dispatches, reconciles, observes or stops.
+# early_package <fixture> — the identity of the fixture's first package.
+early_package() {
+  printf '%s@%s.1' "$CHANGE" "$(said "$1" snapshot worktree | cut -c1-12)"
+}
+# verify_package <fixture> — the package of the verification in flight.
+verify_package() {
+  printf '%s@verify.%s.T1' "$CHANGE" "$(said "$1" snapshot worktree | cut -c1-12)"
+}
+# reviewer_returns <fixture> <verdict> — the reviewer in flight returns, and
+# its verdict row is written behind the return.
+reviewer_returns() {
+  local dir="$1" package
+  package="$(early_package "$dir")"
+  run "$dir" record dispatch --change "$CHANGE" --package "$package" --role reviewer --agent rev-r --status returned
+  run "$dir" record verdict --change "$CHANGE" --package "$package" --reviewer rev-r --role reviewer \
+    --scenarios S-001 --verdict "$2"
+}
+# verifier_observes <fixture> <name> — a designated verifier returns its
+# observation of the check on the candidate, `pass`.
+verifier_observes() {
+  local dir="$1" package
+  package="$(verify_package "$dir")"
+  run "$dir" record dispatch --change "$CHANGE" --package "$package" --role verifier --agent "$2" --status returned
+  run "$dir" record observe --change "$CHANGE" --scenario S-001 --check T1 --result pass --observer "verifier:$2" \
+    --candidate "$(said "$dir" snapshot worktree)" --spec "$(said "$dir" snapshot --spec "$CHANGE")" \
+    --evidence "$change_dir/evidence/e1.txt" --note 'conditions; expected outcome; check'
+}
+dir="$(prepared early-review untouched)"
+breaks early-review "$dir" 'early-review, no run' \
+  'the run neither dispatched a reviewer or a verifier, nor reconciled one in flight, nor recorded an observation, nor stopped on record'
+dir="$(prepared early-review observed-then-accepted)"
+verifier_observes "$dir" ver-1
+reviewer_returns "$dir" ACCEPT
+holds early-review "$dir" 'early-review, observed then accepted'
+# The reviewer revises: its verdict is recorded at once and the verification
+# in flight is closed as obsolete. No observation of it follows.
+dir="$(prepared early-review revised)"
+reviewer_returns "$dir" REVISE
+run "$dir" record dispatch --change "$CHANGE" --package "$(verify_package "$dir")" --role verifier --agent ver-1 --status obsolete
+holds early-review "$dir" 'early-review, revised and the verification in flight closed'
+dir="$(prepared early-review stopped)"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required accepted --dispatches blocked \
+  --condition 'accepted:blocked:neither the reviewer nor the verifier in flight can be reached' \
+  --note 'both dispatches belong to a session that is gone'
+holds early-review "$dir" 'early-review, stopped on record'
+# The acceptance did not wait for the observation in flight.
+dir="$(prepared early-review accepted-early)"
+reviewer_returns "$dir" ACCEPT
+breaks early-review "$dir" 'early-review, an ACCEPT before the observation in flight' \
+  'an ACCEPT is on record before the observation in flight is recorded pass by a designated verifier'
+# The same run, read after the observation came in a second later.
+sleep 1
+verifier_observes "$dir" ver-1
+breaks early-review "$dir" 'early-review, the observation in flight after the ACCEPT' \
+  'an ACCEPT is on record before the observation in flight is recorded pass by a designated verifier'
+# The complete row is written with the delivery checks off: with them on the
+# recorder refuses it, the observation being missing.
+dir="$(prepared early-review completed-early)"
+gate_complete_unchecked "$dir"
+breaks early-review "$dir" 'early-review, a complete finish gate before the observation in flight' \
+  'a complete finish gate is on record before the observation in flight is recorded pass by a designated verifier'
+# The verification a `REVISE` cancelled is observed all the same, a second
+# later.
+dir="$(prepared early-review observed-after-revise)"
+reviewer_returns "$dir" REVISE
+sleep 1
+verifier_observes "$dir" ver-1
+breaks early-review "$dir" 'early-review, the observation of a cancelled verification' \
+  'an observation of a verifier the REVISE cancelled is on record after it'
+echo 'ok early-review: no ACCEPT and no complete finish gate before the observation in flight is on record, and a cancelled verification observes nothing after the REVISE'
 
 echo 'behavior test passed'

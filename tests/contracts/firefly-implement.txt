@@ -283,3 +283,12 @@
 +output: Append a `withdrawn <id>` row to `## Retro rules`
 +stop: is reached, and a red of the baseline the requester accepted as known-red is still on the judging check of a required scenario
 +verdict-or-state: unless the limit under step 5 below is reached
+
+# The review does not wait for a long observation: what can be observed before
+# the first package is built is, and the rest is listed in the package as in
+# flight and dispatched to its verifier as the review begins.
++input: A row is in flight only when its observation cannot be finished before the review of the other rows is due to start
++output: before the first package is built, `firefly coverage <change-id>` names no row `missing` or `stale` other than those listed as in flight
++output: Name the rows in flight: those `firefly coverage <change-id>` still lists as `missing` or `stale` on the candidate of step 1 after step 3
++handoff: a `REVISE` cancels them, and an `ACCEPT` is recorded only once they are on record
++handoff: the rows in flight with their designated verifiers for the `brief.md` of the package to list

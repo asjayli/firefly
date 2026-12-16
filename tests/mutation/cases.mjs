@@ -239,6 +239,18 @@ const mutations = {
     '      echo "no sent dispatch for verifier ${observer#verifier:} in this ledger: an observation follows its dispatch; observed in a sub-worktree, the dispatch row is in the ledger of the target baseline" >&2\n',
     '      :\n',
     'record: an observation by a verifier with no dispatch row in this ledger is no longer named beside the row'],
+  M60: ['firefly/references/abilities/firefly-review/references/reviewer-brief.md',
+    '4. Scope fidelity: the candidate changes only what the mandate permits. Existing behavior changed beyond what the required scenarios ask for and the permitted effects cover is a `REVISE` finding: name the behavior, where the baseline had it, and what changes for its callers.\n',
+    '',
+    'reviewer brief: scope fidelity is no longer judged'],
+  M61: ['firefly/references/abilities/firefly-review/references/panel.md',
+    'Inside a delivery it also activates for the first package of a candidate when the candidate follows a valid `REVISE`, or when the header of its package file reports a review size over the threshold (`# Review size: N lines, over the 3000-line threshold`). ',
+    '',
+    'panel: a second reviewer no longer activates by the flow'],
+  M62: ['firefly/references/abilities/firefly-review/guide.md',
+    'Its verdict row waits: it is written once every row the `brief.md` lists as in flight has its observation on record, before Step 9 applies its table to the package, and the package stays `pending-verdict` until then.',
+    'Its verdict row is written at once, as above.',
+    'review: an ACCEPT to a package with observations in flight is recorded before they are on record'],
 };
 
 if (id === '--list') {
