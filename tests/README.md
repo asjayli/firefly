@@ -33,7 +33,7 @@
 | `test-standalone-install.sh` | 无宿主安装、首次引导与 `--sync`、副本一致性、符号链接、诊断、修复和基线损坏 | 包内 OpenSpec；漂移与缺失用例用桩 | ~12s |
 | `test-validate-openspec-cn.sh` | 中文严格校验适配器；delta 规格的场景 ID、Source 行（含条目定位的警告）与措辞警告 | 临时项目 | ~2s |
 
-- `tests/mutation/run.sh`：变异检查，不在 `test-*.sh` 循环内。对每个变异在副本里移除一处控制，全量测试必须失败；现为 64 个，每个要跑一遍全量测试，CI 仅在 main 推送或手动触发时运行。
+- `tests/mutation/run.sh`：变异检查，不在 `test-*.sh` 循环内。对每个变异在副本里移除一处控制，全量测试必须失败；现为 64 个，每个要跑一遍全量测试（2026-12-17 实测：分四个分片并行，墙钟约 2 小时，每个 7 到 11 分钟），CI 仅在 main 推送或手动触发时运行。
 - `tests/fixtures/deny-network.mjs`：用 `node --import` 注入每个 Node 进程，对外连接被记录到 `FIREFLY_NETWORK_LOG` 并拒绝，回环放行。
 - 锚点格式见 `tests/contracts/README.md`；`tests/cases/` 下是被 source 的用例体（`moved-scripts.sh`、`snapshot-retention.sh`、`boundary-cases.sh`、`recorder*.sh`、`review-package-size.sh`、`ledger-keep.sh`、`open-hooks.sh`、`open-carriers.sh`、`open-escalation.sh`、`gate-guards.sh`），不单独运行。
 - `tests/acceptance/`（阶段 14 建；28 号为 2026-12 新增）：56 条桌面重放用例。
