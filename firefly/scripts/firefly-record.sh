@@ -7,9 +7,11 @@
 #
 # An append-only recorder, not a scheduler: each call validates its input in
 # full, then appends exactly one table row to the carrier named in the
-# handoff contract (firefly/references/handoff-contract.md). Existing
-# lines are never rewritten; the first column is the local ISO-8601 time. A
-# section or table header that does not exist yet is created.
+# handoff contract (firefly/references/handoff-contract.md) — or, with
+# `observe --from`, the rows of a file validated in full first
+# (record-observe.sh). Existing lines are never rewritten; the first column is
+# the local ISO-8601 time. A section or table header that does not exist yet
+# is created.
 #
 # Usage: firefly record <subcommand> [options]. `firefly record --help` lists
 # every option, the accepted values and the rejection rules. Skills call this
@@ -52,6 +54,7 @@ EXIT_INVALID_ACCEPT=3
 EXIT_REFUSED=4
 
 VERDICTS=(ACCEPT REVISE RECHECK INSUFFICIENT_EVIDENCE)
+# shellcheck disable=SC2034  # read by record-observe.sh
 RESULTS=(pass fail unverified not-applicable)
 REVIEW_ROLES=(verifier reviewer implementer)
 RESERVATION_KINDS=(unverified-item uncovered-input non-blocking-finding)
@@ -59,7 +62,7 @@ RESERVATION_KINDS=(unverified-item uncovered-input non-blocking-finding)
 # Options each subcommand accepts. Anything else is rejected.
 ALLOWED='
 mandate:change global id objective effects terminal
-observe:change scenario check result observer candidate spec implemented-by-observer evidence rule note
+observe:change scenario check result observer candidate spec implemented-by-observer evidence rule note from
 ready:change spec tasks reviewer verdict note
 verdict:change package reviewer role scenarios verdict reservation
 dispatch:change package role agent status reason handle work worktree
@@ -75,7 +78,10 @@ CONDITIONS=()
 scope=()
 
 refuse() {
-  echo "$PROG: $1" >&2
+  # A row of a file given with --from names its line, and the rows before it.
+  echo "$PROG: $1${OBSERVE_LINE:+ (line $OBSERVE_LINE of $OBSERVE_FILE)}" >&2
+  [[ "${OBSERVE_WRITTEN:-0}" -eq 0 ]] ||
+    echo "$PROG: $OBSERVE_WRITTEN observation row(s) written before it stay on the record" >&2
   exit "$EXIT_INVALID"
 }
 
@@ -195,6 +201,8 @@ source "$SELF_DIR/record-usage.sh"
 source "$SELF_DIR/record-report.sh"
 # shellcheck source=record-gate.sh
 source "$SELF_DIR/record-gate.sh"
+# shellcheck source=record-observe.sh
+source "$SELF_DIR/record-observe.sh"
 
 # ---- main ------------------------------------------------------------------
 
@@ -287,50 +295,9 @@ case "$subcommand" in
     row="| $(cell "$stamp") | $(cell "$id") | $(cell "$objective") | $(cell "$effects") | $(cell "$terminal") |"
     ;;
   observe)
-    need change change
-    use_change "$change"
-    for option in scenario check result observer; do need "$option" "$option"; done
-    enum result "$result" "${RESULTS[@]}"
-    [[ "$observer" == *:* && -n "${observer%%:*}" && -n "${observer#*:}" ]] || refuse "invalid observer: $observer"
-    file_name "observer name" "${observer#*:}"
-    enum "observer role" "${observer%%:*}" verifier implementer reviewer
-    # A scenario is a stable ID the change's specs carry, never free text:
-    # coverage is read back by matching this column against the scenario map.
-    [[ "$scenario" =~ ^S-[0-9]+$ ]] || refuse "invalid scenario: $scenario (expected S-<number>)"
-    grep -rqE "(^|[^A-Za-z0-9-])${scenario}([^A-Za-z0-9-]|$)" "$CHANGE_DIR/specs" 2>/dev/null ||
-      refuse "unknown scenario: $scenario is not in the specs of change $change"
-    may evidence evidence
-    may rule rule
-    may note note
-    if [[ "$result" == pass || "$result" == fail ]]; then
-      [[ -n "$evidence" ]] || refuse "evidence is required for observe when result is $result"
-      [[ "$evidence" == /* ]] || evidence="$repo_root/$evidence"
-      [[ -f "$evidence" && -s "$evidence" ]] ||
-        refuse "invalid evidence: $evidence (must be a non-empty regular file)"
-      # Evidence belongs to the change. Elsewhere it is still recorded, and
-      # said so: a path that is a device or a directory supports no result.
-      case "$evidence" in
-        "$CHANGE_DIR"/evidence/*) ;;
-        *) echo "$PROG: warning: evidence is outside $CHANGE_DIR/evidence: $evidence" >&2 ;;
-      esac
-    fi
-    if [[ "$result" == not-applicable && -z "$rule" ]]; then
-      refuse "rule is required for observe when result is not-applicable"
-    fi
-    need candidate candidate
-    need spec spec
-    [[ "$candidate" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ &&
-      "$(git -C "$repo_root" cat-file -t "$candidate" 2>/dev/null)" == tree ]] ||
-      refuse "invalid candidate tree: $candidate"
-    [[ "$spec" =~ ^(wt:)?[0-9a-f]{12}$ ]] || refuse "invalid spec version: $spec"
-    need note note
-    implemented=no
-    if [[ "$(opt_get implemented-by-observer || true)" == yes ]]; then
-      implemented=yes
-    fi
-    row="| $(cell "$stamp") | $(cell "$scenario") | $(cell "$check") | $(cell "$candidate") | $(cell "spec:$spec") | $(cell "$observer") | $implemented | $(cell "$note") | $result | $(cell "${evidence#"$repo_root"/}") | $(cell "$rule") |"
-    target="$CHANGE_DIR/verification.md"
-    heading='## Observations'
+    # One row, or the rows of a file validated in full first
+    # (record-observe.sh).
+    observe_command
     ;;
   ready)
     need change change
@@ -465,7 +432,13 @@ esac
 # A mandate row and a ready decision reconcile what else stands before the
 # row joins it.
 report entry_report
-append_row "$target" "$heading" "$header" "$row"
+if [[ "$subcommand" == observe && -n "${OBSERVE_FILE:-}" ]]; then
+  # The rows of a file were validated in full; each is validated again as it
+  # is appended.
+  observe_rows
+else
+  append_row "$target" "$heading" "$header" "$row"
+fi
 
 # The ledger is ignored by Git on purpose, so every write to it is kept in
 # the object store as well: a lost or overwritten ledger can be read back
@@ -477,9 +450,14 @@ fi
 # A finish gate reports beside its row: the task items still unticked, and a
 # rework that came back more than once.
 [[ "$subcommand" != gate ]] || report exit_report
-# A verdict that reached the repair limit says so; an observation names an
-# evidence directory Git does not ignore.
+# A verdict that reached the repair limit says so; an observation names a
+# verifier with no dispatch row of its name here, and an evidence directory
+# Git does not ignore.
 [[ "$subcommand" != verdict ]] || report limit_report
-[[ "$subcommand" != observe ]] || report evidence_report
+[[ "$subcommand" != observe ]] || report observe_report
 [[ "$subcommand" != gate || "$DECIDED_BY_GATE" != yes ]] || printf 'decided by the gate: %s\n' "$decision"
-printf 'recorded %s in %s\n' "$subcommand" "${target#"$repo_root"/}"
+if [[ "$subcommand" == observe && "$OBSERVE_WRITTEN" -gt 0 ]]; then
+  printf 'recorded %d observations in %s\n' "$OBSERVE_WRITTEN" "${target#"$repo_root"/}"
+else
+  printf 'recorded %s in %s\n' "$subcommand" "${target#"$repo_root"/}"
+fi

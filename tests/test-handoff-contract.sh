@@ -188,6 +188,24 @@ expect_text 'the recorder refuses any other'
 expect_text 'writes the inputs of one run of the finish gate to `## Finish gates`'
 
 expect_text 'A skill never hand-writes one of these table rows'
+# 3d. A file of observations is validated in full before a row is written,
+#     and a branch of the scenario map is observed by its whole cell.
+expect_text '`record observe --from` appends the rows of a file, one row each'
+expect_text 'one invalid line refuses the call, names the line and writes nothing'
+expect_text 'refused at its line and the rows before it stay'
+expect_text 'an observation written as the bare ID stands for none of them'
+# 3e. Six commands reconcile beside their own output; an observation in two
+#     lines at most.
+expect_text 'Beside its own output each of six commands prints on standard error, in at most five lines'
+expect_text '`record verdict` whether the repair limit is reached now'
+expect_text '`record observe`, in at most two lines, whether the observer is a verifier with no `sent` verifier dispatch row of its name in this ledger'
+expect_text 'the row is in the ledger of the target baseline'
+# 3f. firefly resume is the one reading a resumption starts with; it judges
+#     nothing and names what is undetermined.
+expect_text '- `firefly resume [change-id] [--root <dir>] [--json]` reads, in one call and read-only'
+expect_text '`undetermined` with what is missing where they do not settle it'
+expect_text 'the `Preflight` worktree snapshot, the Candidate of the latest observation row, the snapshot in the review package identity, and the commits whose tree it is'
+expect_text 'It parses no task group and no dependency: the next step names `firefly tasks`'
 echo "handoff contract: Recording section lists the seven subcommands"
 
 # expect_absent <text> — a retired rule must not come back.

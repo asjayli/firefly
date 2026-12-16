@@ -77,11 +77,15 @@
 
 # Inputs: the request, the records read on resumption, the preconditions.
 +input: the specs, `tasks.md`, Git and the verification records
-+input: Resuming starts with the state `firefly context` rebuilds
+# Resumption starts with the one command that reads the carriers; after a
+# compaction no capability guide is reloaded for it.
++input: Resuming starts with `firefly resume`
++input: After a compaction do not reload a capability guide: `firefly resume` names the section that applies
++input: where the records do not settle the state it says `undetermined` and what is missing, rather than guessing
 +input: A result that lives outside the project no command lists
 +input: `firefly doctor` checks this installation
 +input: Use an isolated browser automation tool when web behavior needs observation
-+input: `firefly open` lists what these records hold open and lapsed, each with its id
++input: `firefly resume` lists what is open and names the recorded candidate: run it first
 # The answer is built from checked records, unticked items, and text that cannot
 # break a line.
 +input: and before answering a status question

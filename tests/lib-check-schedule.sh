@@ -65,8 +65,11 @@ lint_check_schedule() {
     [[ -n "${seen[$must]:-}" ]] || fail firefly check-schedule "the check that prints itself, '$must', is missing from the table"
   done < <(grep -rhE -- '--hook [a-z]+' "$SKILL_ROOT"/scripts/*.sh "$SKILL_ROOT"/scripts/*.mjs |
     grep -vE '^[[:space:]]*(#|//)' | grep -oE -- '--hook [a-z]+' | awk '{print $2}' | sort -u)
-  # The checks a procedure runs where no command prints for them.
-  for must in 'firefly open' 'firefly coverage'; do
+  # The checks a procedure runs where no command prints for them, and the two
+  # the recorder prints from its own scripts, not through a hook: a verdict
+  # names the repair limit, an observation a verifier with no dispatch row
+  # in this ledger.
+  for must in 'firefly open' 'firefly coverage' 'firefly record observe' 'firefly record verdict'; do
     [[ -n "${seen[$must]:-}" ]] || fail firefly check-schedule "the check that runs by itself, '$must', is missing from the table"
   done
 }

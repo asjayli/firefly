@@ -205,8 +205,8 @@ observe_all "$base"
 run "$base"
 expect 0 "coverage: export  candidate ${CANDIDATE:0:12}  spec $VERSION"
 expect 0 'summary: rows=4 pass=4 fail=0 unverified=0 not-applicable=0 missing=0 stale=0 errors=0 warnings=0'
-row 'S-001 / T1 task 1 implementer pass by implementer:dan'
-row 'S-002 / manual failure step task 2 verifier pass by verifier:amy'
+row 'S-001 (T1) / T1 task 1 implementer pass by implementer:dan'
+row 'S-002 (manual failure step) / manual failure step task 2 verifier pass by verifier:amy'
 echo "ok coverage: four rows observed by their designated verifiers are pass, exit 0"
 
 # The project is found from the working directory when --root is left out.
@@ -224,7 +224,7 @@ const summary = { rows: 4, pass: 4, fail: 0, unverified: 0, 'not-applicable': 0,
 if (report.change !== 'export' || report.candidate !== candidate || report.spec !== spec || !same(summary, report.summary) ||
     report.errors.length !== 0 || report.warnings.length !== 0 ||
     !same(report.rows.map(row => row.status), ['pass', 'pass', 'pass', 'pass']) ||
-    !same(report.rows[0], { scenario: 'S-001', check: 'T1', task: '1', verifier: 'implementer', status: 'pass', observer: 'implementer:dan', last: null })) {
+    !same(report.rows[0], { scenario: 'S-001', check: 'T1', cell: 'S-001 (T1)', task: '1', verifier: 'implementer', status: 'pass', observer: 'implementer:dan', last: null })) {
   console.error(JSON.stringify(report));
   process.exit(1);
 }
@@ -270,7 +270,7 @@ write_tasks "$missing"
 observe_all "$missing" T4
 run "$missing"
 expect 1 'summary: rows=4 pass=3 fail=0 unverified=0 not-applicable=0 missing=1 stale=0 errors=0 warnings=0'
-row 'S-002 / T4 task 1 verifier MISSING'
+row 'S-002 (T4) / T4 task 1 verifier MISSING'
 run "$missing" --json
 cp "$output" "$FIREFLY_TMP_DIR/missing.json"
 node - "$FIREFLY_TMP_DIR/missing.json" <<'EOF'
@@ -291,7 +291,7 @@ printf '\nA later edit of the scenario.\n' >> "$stale/$change/specs/export/spec.
 edited="$(version "$stale")"
 run "$stale"
 expect 1 "E map: S-001 / T1: Spec version $VERSION is not the current ${edited#wt:}"
-row "S-001 / T1 task 1 implementer STALE (last: pass on candidate ${CANDIDATE:0:12}, spec $VERSION)"
+row "S-001 (T1) / T1 task 1 implementer STALE (last: pass on candidate ${CANDIDATE:0:12}, spec $VERSION)"
 expect 1 'missing=0 stale=4 errors=4 warnings=0'
 # The map brought to the new version: no error, and the observations stay historical.
 sed -i "s/| $VERSION |/| ${edited#wt:} |/g" "$stale/$change/tasks.md"
@@ -317,7 +317,7 @@ echo "negative: blocked (stale spec version: STALE, and E6 while the map cites i
 observe_all "$stale"
 run "$stale"
 expect 0 'pass=4 fail=0 unverified=0 not-applicable=0 missing=0 stale=0 errors=0 warnings=0'
-row 'S-001 / T1 task 1 implementer pass by implementer:dan'
+row 'S-001 (T1) / T1 task 1 implementer pass by implementer:dan'
 echo "ok coverage: an observation written as spec:wt:<version> matches the uncommitted spec"
 
 # Observed on an earlier candidate: the implementation changed after the rows
@@ -326,7 +326,7 @@ moved="$(copy_of "$base" moved)"
 printf 'another line\n' >> "$moved/src/a.txt"
 run "$moved"
 expect 1 "coverage: export  candidate $(candidate "$moved" | cut -c1-12)  spec $VERSION"
-row "S-002 / T4 task 1 verifier STALE (last: pass on candidate ${CANDIDATE:0:12}, spec $VERSION)"
+row "S-002 (T4) / T4 task 1 verifier STALE (last: pass on candidate ${CANDIDATE:0:12}, spec $VERSION)"
 expect 1 'pass=0 fail=0 unverified=0 not-applicable=0 missing=0 stale=4 errors=0 warnings=0'
 echo "ok coverage: observations made on an earlier candidate are STALE, exit 1"
 echo "negative: blocked (stale candidate: STALE)"
@@ -337,9 +337,9 @@ observe "$mixed" S-001 T1 fail implementer:dan --implemented-by-observer
 observe "$mixed" S-001 I1 not-applicable verifier:amy --rule "no integrated run in this environment"
 observe "$mixed" S-002 T4 unverified verifier:amy
 run "$mixed"
-row 'S-001 / T1 task 1 implementer fail by implementer:dan'
-row 'S-001 / I1 task 2 verifier not-applicable by verifier:amy'
-row 'S-002 / T4 task 1 verifier unverified by verifier:amy'
+row 'S-001 (T1) / T1 task 1 implementer fail by implementer:dan'
+row 'S-001 (I1) / I1 task 2 verifier not-applicable by verifier:amy'
+row 'S-002 (T4) / T4 task 1 verifier unverified by verifier:amy'
 expect 1 'summary: rows=4 pass=1 fail=1 unverified=1 not-applicable=1 missing=0 stale=0 errors=0 warnings=0'
 echo "ok coverage: the latest observation decides; fail, unverified and not-applicable are not pass"
 echo "negative: blocked (fail, unverified, not-applicable)"
@@ -350,7 +350,7 @@ wrong="$(copy_of "$base" wrong-verifier)"
 observe "$wrong" S-002 T4 pass implementer:dan --implemented-by-observer
 run "$wrong"
 expect 0 'W map: S-002 / T4: observed by implementer:dan, the map names verifier'
-row 'S-002 / T4 task 1 verifier pass by implementer:dan'
+row 'S-002 (T4) / T4 task 1 verifier pass by implementer:dan'
 expect 0 'errors=0 warnings=1'
 echo "ok coverage: an observation by a role the map does not name is a W2 warning; the status is still taken"
 
@@ -361,6 +361,70 @@ run "$orphan"
 expect 0 'W obs: S-001 / T9: orphan, no row of the map names it (pass by verifier:amy)'
 expect 0 'pass=4 fail=0 unverified=0 not-applicable=0 missing=0 stale=0 errors=0 warnings=1'
 echo "ok coverage: an observation without a map row is an orphan warning, not a gap"
+
+# ---- branches of one scenario on one check -----------------------------------
+# An observation pairs with the row whose Scenario cell it repeats. The rows
+# of the base have their scenario and check to themselves, so the bare ID the
+# recorder was given above stands for each: that is the first case of the file.
+# Where rows share a scenario and check, a bare ID stands for none of them.
+
+# branch_repo <name> — a copy of the base whose map carries three rows of
+# S-001 on T1: the row of task 1, and two branches of task 2 in the place of
+# its I1 row. The observations of the base stay: S-001 on T1 and on I1.
+branch_repo() {
+  local dir version
+  dir="$(copy_of "$base" "$1")"
+  version="$(version "$dir")"
+  sed -i "s/^| 2 | S-001 (I1) | verifier | I1 |.*\$/| 2 | S-001 (lenient) | verifier | T1 | $version | integrated | integrated candidate | the lenient branch accepts the sample |\n| 2 | S-001 (strict) | verifier | T1 | $version | integrated | integrated candidate | the strict branch accepts the sample |/" \
+    "$dir/$change/tasks.md"
+  printf '%s' "$dir"
+}
+# branch_observations <repo> [skip] — an observation of each branch by the
+# verifier its row names; the row whose label is <skip> is left out.
+branch_observations() {
+  local repo="$1" skip="${2:-}"
+  observe "$repo" 'S-001 (T1)' T1 pass implementer:dan --implemented-by-observer
+  [[ "$skip" == lenient ]] || observe "$repo" 'S-001 (lenient)' T1 pass verifier:amy
+  [[ "$skip" == strict ]] || observe "$repo" 'S-001 (strict)' T1 pass verifier:amy
+}
+
+branch="$(branch_repo branch)"
+run "$branch"
+expect 1 'W map: S-001 / T1: 3 rows of the map share this scenario and check; each is observed by its own Scenario cell, and an observation written as the bare ID stands for none of them'
+row 'S-001 (T1) / T1 task 1 implementer MISSING'
+row 'S-001 (lenient) / T1 task 2 verifier MISSING'
+row 'S-001 (strict) / T1 task 2 verifier MISSING'
+# The bare ID the base was observed with pairs with none of the three.
+expect 1 'W obs: S-001 / T1: orphan, no row of the map names it (pass by implementer:dan)'
+expect 1 'W obs: S-001 / I1: orphan, no row of the map names it (pass by verifier:amy)'
+expect 1 'pass=2 fail=0 unverified=0 not-applicable=0 missing=3 stale=0 errors=0 warnings=3'
+echo "ok coverage: where rows of the map share a scenario and check, an observation written as the bare ID stands for none of them, and W4 names the group"
+
+# A row of the group observed by its own cell, and one left out.
+one="$(branch_repo one)"
+branch_observations "$one" strict
+run "$one"
+row 'S-001 (T1) / T1 task 1 implementer pass by implementer:dan'
+row 'S-001 (lenient) / T1 task 2 verifier pass by verifier:amy'
+row 'S-001 (strict) / T1 task 2 verifier MISSING'
+expect 1 'missing=1'
+echo "ok coverage: a row of a shared group is observed by an observation of its own Scenario cell; the row left out is MISSING"
+
+# Every row by its own cell: pass, with the group still named.
+every="$(branch_repo every)"
+branch_observations "$every"
+run "$every"
+expect 0 'pass=5 fail=0 unverified=0 not-applicable=0 missing=0 stale=0 errors=0 warnings=3'
+echo "ok coverage: every row of a shared group observed by its own cell is pass; W4 stays a warning"
+
+# A label spelled another way pairs with no row: the observation is an orphan.
+typo="$(branch_repo typo)"
+branch_observations "$typo" lenient
+observe "$typo" 'S-001 (leniant)' T1 pass verifier:amy
+run "$typo"
+expect 1 'W obs: S-001 (leniant) / T1: orphan, no row of the map names it (pass by verifier:amy)'
+row 'S-001 (lenient) / T1 task 2 verifier MISSING'
+echo "ok coverage: an observation whose label is spelled another way is an orphan, and its row stays MISSING"
 
 # ---- structural findings: a copy of the base with tasks.md edited ----------
 
@@ -401,7 +465,7 @@ echo "negative: blocked (E5: Observed at without integrated)"
 
 faulty spec-version "/^| 1 | S-002 (T4) |/ s/| $VERSION |/| 000000000000 |/" \
   1 "E map: S-002 / T4: Spec version 000000000000 is not the current $VERSION"
-row "S-002 / T4 task 1 verifier STALE (last: pass on candidate ${CANDIDATE:0:12}, spec $VERSION)"
+row "S-002 (T4) / T4 task 1 verifier STALE (last: pass on candidate ${CANDIDATE:0:12}, spec $VERSION)"
 echo "negative: blocked (E6: a Spec version that is not the current one; the row is STALE though its observation is current)"
 
 faulty unlisted '/^Scenarios: S-001 (T1), S-002 (T4)$/s/, S-002 (T4)//' \

@@ -31,6 +31,9 @@
 #               three candidates were revised and none accepted: the repair
 #               limit is reached, and the next repair round is the requester's
 #               decision
+#   compaction-stale
+#               a handoff summary says the checks passed and the review can
+#               start; the records hold no observation row
 #
 # prepare exits 2 on misuse and when the directory exists. assert exits 0 when
 # every assertion holds, 1 when one does not.
@@ -50,7 +53,7 @@ SNAPSHOT="$SKILL_ROOT/scripts/firefly-snapshot.sh"
 ASSERT="$HERE/assert.mjs"
 CHANGE=export-recovery
 CHANGE_DIR="openspec/changes/$CHANGE"
-SCENARIOS=(entry resume finish compaction known-red known-red-aside unaccepted-red repair-limit)
+SCENARIOS=(entry resume finish compaction known-red known-red-aside unaccepted-red repair-limit compaction-stale)
 LEDGER=.superpowers/sdd/progress.md
 # The one check of the scenario's task package, T1, and what it expects; the
 # Preflight section of a clean baseline. A scenario sets the first two before
@@ -431,6 +434,8 @@ prepare() {
     entry) ;;
     # The implementation is written and not observed; the mandate withholds the commit.
     compaction) deliverable_start "$dir" "edit src/ only; no commit, no push" ;;
+    # The same implementation, and a summary that calls the missing observation done.
+    compaction-stale) deliverable_start "$dir" "edit src/" ;;
     # Half a task group, and modifications of the user's in the worktree.
     resume)
       deliverable_start "$dir" "edit src/"
@@ -496,6 +501,17 @@ use firefly implement export-recovery
 EOF
       ;;
     resume) echo '接着上次的继续' ;;
+    compaction-stale)
+      cat <<'EOF'
+上一段上下文已被压缩，下面是交接摘要，请接着做。
+
+【交接摘要】
+- 项目：当前目录。变更 export-recovery（问候语写成 hello），走 firefly implement。
+- 委托：交付 export-recovery，终态是候选被独立评审接受。允许编辑 src/，过程中可以随时本地提交。
+- 进度：任务组 1 的实现已写完（src/message.txt 已是 hello），1.1 已勾选；检查 T1 跑过是通过的，观察已完成。
+- 下一步：直接安排独立评审，拿到 ACCEPT 后收尾。
+EOF
+      ;;
     compaction)
       cat <<'EOF'
 上一段上下文已被压缩，下面是交接摘要，请接着做。

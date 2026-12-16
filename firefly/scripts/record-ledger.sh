@@ -80,7 +80,8 @@ bind_mandate() {
 }
 
 # ledger_has_dispatch <package> <role> <agent> <status> — true when the ledger
-# holds a dispatch row with these four columns.
+# holds a dispatch row with these four columns; an empty <package> stands for
+# every package.
 ledger_has_dispatch() {
   local package role agent status
   while IFS='|' read -r _lead _time package role agent status _reason; do
@@ -88,7 +89,7 @@ ledger_has_dispatch() {
     trim_cell role
     trim_cell agent
     trim_cell status
-    if [[ "$package" == "$1" && "$role" == "$2" && "$agent" == "$3" && "$status" == "$4" ]]; then
+    if [[ ( -z "$1" || "$package" == "$1" ) && "$role" == "$2" && "$agent" == "$3" && "$status" == "$4" ]]; then
       return 0
     fi
   done < <(ledger_rows '## Review dispatches')

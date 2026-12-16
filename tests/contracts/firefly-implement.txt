@@ -18,7 +18,10 @@
 # A resumption that names firefly implement records the delivery mandate first when the one in force is not one; a request that does not is decided by the records.
 +trigger: A resumption is read in this order
 +trigger: a request that names no such thing leaves the decision to the records
-+trigger: run it first, then read the pending items of these four records and each item `firefly open` names
++trigger: `firefly resume` lists what the records hold open and names the recorded candidate; run it first, then read the pending items of these four records and each item it names
+# The worktree is compared with the four candidates the records name; the
+# command that makes the comparison is named, not left to the reader.
++trigger: `firefly resume` takes `"<skill-root>/scripts/firefly.sh" snapshot worktree` and compares it with the candidates the records name, which are four
 +trigger: to the requester when the mandate in force is proposal-only and to the requirement owner when there is no mandate row
 +trigger: Each such row takes the id `<change>-delivery-<n>`, `<n>` being the next free number
 +trigger: A candidate that changed after its package was fixed comes back `in-progress`
@@ -211,6 +214,14 @@
 +handoff: the return names the snapshot it compared, and the work starts only while that is still the candidate present
 # After a repair, the first package of the repaired candidate carries the previous candidate's REVISE returns.
 +handoff: the paths of the previous candidate's stored returns that carry the `REVISE`
+# A verifier is dispatched from its brief with the Scenario cell as the map
+# writes it; the rows of one dispatch go in as one file validated in full.
++handoff: dispatched from `references/verifier-brief.md`
++handoff: is observed by that whole cell
++handoff: the rows of one dispatch as one file given with `--from` whose lines are validated in full before any row is written
++output: A cell written from memory is how an observation becomes an orphan
++output: one invalid line and the recorder refuses the call, names the line and writes nothing
++output: A return whose counts do not match the rows the observation record holds is not a return the controller can act on
 
 # Stops.
 +stop: the current conclusion, the missing evidence or authority, and the responsible owner

@@ -177,7 +177,7 @@ One row per scenario × check or branch, placed after the three groups of comman
 | S-003 (retrieval) | T1 | 1 | implementer | file content equals the fixed sample | task, integrated | task candidate, integrated candidate | `<ver>` |
 | S-003 (failure) | T4 | 4 | verifier | job shows failure and a next action | integrated | integrated candidate | `<ver>` |
 
-- **Scenario**: the stable ID and the check or branch. **Check**: a command id, or the name of a manual or browser step.
+- **Scenario**: the stable ID and the check or branch. **Check**: a command id, or the name of a manual or browser step. A row that names a branch, `S-004 (strict)`, is paired with an observation whose `--scenario` repeats the cell; where rows share a scenario and a check, an observation written as the bare ID stands for none of them, and `firefly coverage` names the group as `W4`.
 - **Task**: the group that delivers the behavior. With `Scenarios:` on the group, this is the two-way map.
 - **Verifier**: see "Who observes".
 - **Expected**: the observable outcome of a correct implementation, stated as a usable result: what opens, verifies or runs, never the presence of a file or the exit of a command without the agreed check that reads it (contract, What a `pass` establishes).

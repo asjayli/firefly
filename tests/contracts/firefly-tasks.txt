@@ -97,6 +97,8 @@
 +output: every task group delivers one independently observable behavior
 +output: the failure branches included
 +output: Write `## Scenario map` after the last task group
+# A row that branches a scenario is observed by an observation of its own cell.
++output: A row that names a branch, `S-004 (strict)`, is paired with an observation whose `--scenario` repeats the cell
 # The three groups of commands are each specified, and the reverse half of the map
 # lists exactly the rows that name the task.
 +output: ### Baseline commands

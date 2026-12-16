@@ -177,7 +177,7 @@ export function preflight(project) {
 // exists and maps no scenario — a repair mixed into a group that delivers a
 // scenario is no disposition. With <work>, the dispatch has to be the one the
 // note names: the note is recorded before the repair it permits.
-function preflightRefusals(project, id, pre, groups, work = '') {
+export function preflightRefusals(project, id, pre, groups, work = '') {
   if (['absent', 'none', 'unclassified'].includes(pre.state)) return ['Preflight states no classification'];
   if (pre.state === 'sorted') return [];
   if (pre.classification === 'user-worktree-red') {

@@ -51,8 +51,59 @@ git -C "$guard" commit -qm base
   done
   echo "negative: a device, a directory and an empty file are no evidence"
 
+  # 1b. The rows of a file: what the command line gives is shared, each line
+  #     carries scenario, check, result, evidence and note. The file is
+  #     validated in full before any row is written.
+  common=(--change g1 --candidate "$tree" --spec "$spec" --observer verifier:amy)
+  rows_file() {
+    printf '%s\t%s\t%s\t%s\t%s\n' "$@" > "$guard/observations.tsv"
+  }
+  rows_file 'S-1' k pass "$guard_change/evidence/e1.txt" 'conditions; expected outcome; check k' \
+    'S-9' k2 pass "$guard_change/evidence/e1.txt" 'conditions; expected outcome; check k2'
+  refused "unknown scenario: S-9 is not in the specs of change g1 (line 2 of $guard/observations.tsv)" \
+    observe "${common[@]}" --from observations.tsv
+  refused "invalid usage: with --from the scenario, check, result, evidence and note of a row are the fields of its line" \
+    observe "${common[@]}" --from observations.tsv --scenario S-1
+  printf 'S-1\tk\tpass\n' > "$guard/short.tsv"
+  refused "invalid line: 3 field(s) where 5 are expected: scenario, check, result, evidence, note, separated by tabs (line 1 of $guard/short.tsv)" \
+    observe "${common[@]}" --from short.tsv
+  : > "$guard/empty.tsv"
+  refused "invalid from: $guard/empty.tsv (must be a non-empty regular file)" observe "${common[@]}" --from empty.tsv
+  rows_file 'S-1' k pass "$guard_change/evidence/e1.txt" 'conditions; expected outcome; check k' \
+    'S-1' k2 unverified '' 'conditions; expected outcome; check k2'
+  out="$("$RECORD" observe "${common[@]}" --from observations.tsv 2> /dev/null)"
+  assert_eq "recorded 2 observations in $guard_change/verification.md" "$out"
+  assert_eq 2 "$(grep -c '^| 20' "$observations")"
+  assert_contains "$observations" '| S-1 | k2 | '"$tree"' | spec:'"$spec"' | verifier:amy | no | conditions; expected outcome; check k2 | unverified |  |  |'
+  echo "ok record observe --from: one invalid line writes nothing and is named; a valid file writes its rows in order"
+
+  # 1c. Between the two passes the world moves. The recorder takes its
+  #     timestamp once before it validates and again for each row it appends;
+  #     a `date` on the PATH that loses the evidence of the second row at its
+  #     second call stands for a file that is gone in between. The refusal
+  #     names the line and the row that stays.
+  printf 'second evidence\n' > "$guard_change/evidence/e2.txt"
+  rows_file 'S-1' k3 pass "$guard_change/evidence/e1.txt" 'conditions; expected outcome; check k3' \
+    'S-1' k4 pass "$guard_change/evidence/e2.txt" 'conditions; expected outcome; check k4'
+  mkdir "$FIREFLY_TMP_DIR/bin"
+  real_date="$(command -v date)"
+  printf '#!/usr/bin/env bash\ncalls=$(($(cat %q 2>/dev/null || echo 0) + 1))\nprintf %%s "$calls" > %q\n[[ "$calls" -ne 2 ]] || rm -f -- %q\nexec %q "$@"\n' \
+    "$FIREFLY_TMP_DIR/bin/date.calls" "$FIREFLY_TMP_DIR/bin/date.calls" "$guard/$guard_change/evidence/e2.txt" "$real_date" > "$FIREFLY_TMP_DIR/bin/date"
+  chmod +x "$FIREFLY_TMP_DIR/bin/date"
+  status=0
+  out="$(PATH="$FIREFLY_TMP_DIR/bin:$PATH" "$RECORD" observe "${common[@]}" --from observations.tsv 2>&1)" || status=$?
+  [[ "$status" -eq 2 ]] || { echo "FAIL: second pass: exit $status: $out" >&2; exit 1; }
+  output_has "$out" "invalid evidence: $guard/$guard_change/evidence/e2.txt (must be a non-empty regular file) (line 2 of $guard/observations.tsv)"
+  output_has "$out" "1 observation row(s) written before it stay on the record"
+  assert_contains "$observations" '| S-1 | k3 |'
+  assert_eq 0 "$(grep -c '| k4 |' "$observations" || true)"
+  echo "negative: an evidence file lost between the two passes refuses its line; the row before it stays"
+
   # 2. A scenario is a stable ID the change's specs carry.
   refused "invalid scenario: not a scenario" observe "${o[@]}" --scenario "not a scenario" --check k --result unverified --observer verifier:amy
+  # A branch label stands in brackets behind the ID and holds no pipe.
+  refused "invalid scenario: S-1 (a|b)" observe "${o[@]}" --scenario "S-1 (a|b)" --check k --result unverified --observer verifier:amy
+  refused "invalid scenario: S-1 branch" observe "${o[@]}" --scenario "S-1 branch" --check k --result unverified --observer verifier:amy
   refused "unknown scenario: S-9 is not in the specs of change g1" observe "${o[@]}" --scenario S-9 --check k --result unverified --observer verifier:amy
   refused "note is required for observe" observe --change g1 --scenario S-1 --check k --result unverified --observer verifier:amy --candidate "$tree" --spec "$spec"
   test ! -e .superpowers
@@ -213,7 +264,8 @@ git -C "$guard" commit -qm base
   sed -i 's/$/\r/' "$observations"
   "$RECORD" observe "${o[@]}" --scenario S-1 --check crlf-2 --result unverified --observer verifier:amy > /dev/null
   assert_eq 1 "$(grep -c $'^## Observations' "$observations")"
-  assert_eq 2 "$(grep -c $'| unverified |  |  |\r$' "$observations")"
+  # The two written here, and the second row of the file in 1b.
+  assert_eq 3 "$(grep -c $'| unverified |  |  |\r$' "$observations")"
   echo "ok record observe: a CRLF carrier keeps one Observations table and CRLF endings"
 
   # 9. The replacement keeps the mode of the carrier it replaces.
@@ -224,6 +276,18 @@ git -C "$guard" commit -qm base
   (umask 022; "$RECORD" observe "${o[@]}" --scenario S-1 --check mode --result unverified --observer verifier:amy > /dev/null)
   assert_eq 644 "$(stat -c '%a' "$observations" 2>/dev/null || stat -f '%Lp' "$observations")"
   echo "ok record observe: the carrier keeps its mode, and a new one follows the umask"
+
+  # 9b. Beside an observation: a verifier with no `sent` verifier dispatch row
+  #     of its name in this ledger is named; one that has it, and an observer
+  #     of another role, are not.
+  out="$("$RECORD" observe "${o[@]}" --scenario S-2 --check k-9b --result unverified --observer verifier:vic 2>&1)"
+  output_has "$out" 'no sent dispatch for verifier vic in this ledger: an observation follows its dispatch; observed in a sub-worktree, the dispatch row is in the ledger of the target baseline'
+  "$RECORD" dispatch --change g1 --package g1@abc.def.1 --role verifier --agent vic --status sent > /dev/null 2>&1
+  out="$("$RECORD" observe "${o[@]}" --scenario S-2 --check k-9b-2 --result unverified --observer verifier:vic 2>&1)"
+  [[ "$out" != *'no sent dispatch'* ]] || { echo "FAIL: a dispatched verifier is named: $out" >&2; exit 1; }
+  out="$("$RECORD" observe "${o[@]}" --scenario S-2 --check k-9b-3 --result unverified --observer implementer:imp 2>&1)"
+  [[ "$out" != *'no sent dispatch'* ]] || { echo "FAIL: an observer that is not a verifier is named: $out" >&2; exit 1; }
+  echo "ok record observe: a verifier without its dispatch row in this ledger is named beside the row"
 
   # 10. The carrier must be a regular file in a writable directory.
   rm "$observations"

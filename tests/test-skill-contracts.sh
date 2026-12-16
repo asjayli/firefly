@@ -25,7 +25,7 @@ RETIRED_SKILLS=(requesting-code-review subagent-driven-development executing-pla
 PLATFORM_LITERALS=('~/.claude' '~/.codex' '`Task`' spawn_agent wait_agent AskUserQuestion TodoWrite)
 ANCHOR_TAGS=(trigger mandate input output verdict-or-state handoff stop)
 # The subcommands of ## Commands that are the runtime's own, not a skill guide.
-RUNTIME_SUBCOMMANDS=' next init doctor config repair validate coverage open tasks diagram snapshot record new list show status spec '
+RUNTIME_SUBCOMMANDS=' next init doctor config repair validate coverage open resume tasks diagram snapshot record new list show status spec '
 
 FAILURES=()
 

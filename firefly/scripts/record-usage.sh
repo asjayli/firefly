@@ -7,8 +7,9 @@ record_usage() {
   cat <<'EOF'
 Usage: firefly record <subcommand> [options]
 
-Append one row to the carrier of a handoff fact. The input is validated in
-full first; a rejected call writes nothing.
+Append one row to the carrier of a handoff fact, or, for `observe --from`,
+the rows of a file. The input is validated in full first; a rejected call
+writes nothing.
 
 Subcommands:
   mandate  (--change <id> | --global) --id <text> --objective <text>
@@ -17,6 +18,8 @@ Subcommands:
            --result <pass|fail|unverified|not-applicable> --observer <role:name>
            --candidate <tree-sha> --spec <version> --note <text>
            [--implemented-by-observer] [--evidence <path>] [--rule <text>]
+           or the rows of a file: --change <id> --observer <role:name>
+           --candidate <tree-sha> --spec <version> --from <file> [--rule <text>]
   ready    --change <id> --spec <ver> --tasks <ver> --reviewer <name>
            --verdict <value> [--note <text>]
   verdict  --change <id> --package <package identity> --reviewer <name> --role <role>
@@ -50,6 +53,16 @@ Values:
                             map row named, and the check it named. A blocked
                             gate condition names its missing condition and owner
                             where another names its evidence.
+  observe --scenario        S-<number>, or S-<number> (<label>) for a row of the
+                            scenario map that branches the scenario; the label
+                            holds no pipe
+  observe --from            a file holding one observation per line, five fields
+                            separated by tabs: scenario, check, result,
+                            evidence, note; an empty field is an empty value.
+                            The change, observer, candidate, spec version and
+                            rule are the command line's. The file is validated
+                            in full first: one invalid line refuses the call,
+                            names the line and writes nothing
 
 Rows follow rows. A dispatch that started, returned or became obsolete, and a
 verdict, are written only behind the `sent` row of the same package, role and
@@ -101,9 +114,12 @@ recorded, with a line saying that it was not checked.
 After a verdict that reaches the repair limit, the limit is said on standard
 error: a further repair round is then recorded only with `--release`. The
 reading is provisional until a return that does not stand has its `failed`
-dispatch row. After an observation, an evidence directory that Git does not
-ignore is named on standard error: `firefly new` opens the directory with an
-ignore file, so raw run output stays out of Git.
+dispatch row. After an observation, at most two lines on standard error: a
+verifier with no `sent` verifier dispatch row of its name in this ledger is
+named — observed in a sub-worktree, the row is in the ledger of the target
+baseline — and an evidence directory that Git does not ignore is named:
+`firefly new` opens the directory with an ignore file, so raw run output
+stays out of Git.
 
 Rejected with exit 2:
   - a value outside its list; an observer of the wrong form
@@ -112,6 +128,9 @@ Rejected with exit 2:
   - observe: pass or fail without --evidence naming a non-empty regular file,
     relative to the repository root or absolute; not-applicable without --rule;
     a scenario not written S-<number> or absent from the change's specs
+  - observe --from: a line that does not hold five fields; --from together with
+    --scenario, --check, --result, --evidence or --note; a --from that is not
+    a non-empty regular file
   - dispatch: an implementer's sent row without --work, or with a --work that
     is not a task group number or repair-<n>; --work without an absolute
     --worktree or the other way round, or either on a row that is not sent

@@ -15,11 +15,11 @@ const [id, root] = process.argv.slice(2);
 
 // [file, original, replacement, what it takes away]
 const mutations = {
-  M01: ['firefly/scripts/firefly-record.sh',
+  M01: ['firefly/scripts/record-observe.sh',
     '[[ -f "$evidence" && -s "$evidence" ]]',
     'true',
     'record: pass and fail no longer need a non-empty regular file as evidence'],
-  M02: ['firefly/scripts/firefly-record.sh',
+  M02: ['firefly/scripts/record-observe.sh',
     '"$(git -C "$repo_root" cat-file -t "$candidate" 2>/dev/null)" == tree',
     'true',
     'record: the candidate is no longer checked to be a real git tree'],
@@ -223,6 +223,22 @@ const mutations = {
     '# firefly evidence: raw run output stays local; the records a review reads are kept\n*\n!.gitignore',
     '# firefly evidence: raw run output stays local; the records a review reads are kept\n!.gitignore',
     'firefly new: the evidence directory no longer ignores raw run output'],
+  M63: ['firefly/scripts/resume.mjs',
+    '    if (ctx.checks.refusals.length) {\n',
+    '    if (false) {\n',
+    'resume: a completion on record that the records refuse now is read as delivered'],
+  M64: ['firefly/scripts/coverage.mjs',
+    '      && (o.cell === cell || (o.cell === scenario && groups.get(base(scenario, check)) === 1));',
+    '      && (o.scenario === scenario);',
+    'coverage: a row of the map is observed again by any observation of its scenario ID, branches alike'],
+  M65: ['firefly/scripts/record-observe.sh',
+    '      ( observe_file_check "$index" ) || exit "$EXIT_INVALID"\n',
+    '    :\n',
+    'record: the rows of a file given with --from are appended without being validated in full first'],
+  M71: ['firefly/scripts/record-report.sh',
+    '      echo "no sent dispatch for verifier ${observer#verifier:} in this ledger: an observation follows its dispatch; observed in a sub-worktree, the dispatch row is in the ledger of the target baseline" >&2\n',
+    '      :\n',
+    'record: an observation by a verifier with no dispatch row in this ledger is no longer named beside the row'],
 };
 
 if (id === '--list') {

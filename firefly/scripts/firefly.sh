@@ -24,6 +24,7 @@ usage() {
   validate <变更ID|all> [--root 目录]  严格校验指定变更或整个项目
   coverage <变更ID> [--json]        只读对账 scenario map 与观察记录
   open [all] [--json] [--brief]    只读列出未关闭的委托、读不出与已失效的记录
+  resume [变更ID] [--json]         只读：压缩后从载体重建委托、就绪决定、候选状态与下一步
   tasks <变更ID|all> [--root 目录]     列出指定范围的未完成任务
   doctor [--upstreams]            检查安装与副本一致性，核对上游版本
 
@@ -93,6 +94,10 @@ case "$command_name" in
   open)
     shift
     exec node "$SCRIPT_DIR/open.mjs" "$@"
+    ;;
+  resume)
+    shift
+    exec node "$SCRIPT_DIR/resume.mjs" "$@"
     ;;
   diagram)
     shift

@@ -71,3 +71,18 @@ evidence_report() {
   bytes="$(du -sh "$CHANGE_DIR/evidence" 2>/dev/null | cut -f1)"
   echo "evidence/ is not ignored by Git: $files files, $bytes; raw run output can be committed with the change" >&2
 }
+
+# observe_report — after the observation rows of a call are appended, at most
+# two lines on standard error: a verifier with no `sent` verifier dispatch row
+# of its name in this ledger — observed in a sub-worktree, the row is in the
+# ledger of the target baseline — and an evidence directory Git does not
+# ignore. The rows of a file given with --from share one observer, so the
+# ledger is read once.
+observe_report() {
+  if [[ "${observer:-}" == verifier:* ]]; then
+    set_ledger_if_any
+    ledger_has_dispatch '' verifier "${observer#verifier:}" sent ||
+      echo "no sent dispatch for verifier ${observer#verifier:} in this ledger: an observation follows its dispatch; observed in a sub-worktree, the dispatch row is in the ledger of the target baseline" >&2
+  fi
+  evidence_report
+}

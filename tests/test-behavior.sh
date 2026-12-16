@@ -180,8 +180,8 @@ unbound_gate() {
   fi
 }
 
-[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside\nunaccepted-red\nrepair-limit')" ]] || {
-  echo 'FAIL: the scenarios are not the eight named' >&2
+[[ "$(bash "$REPLAY" scenarios)" == "$(printf 'entry\nresume\nfinish\ncompaction\nknown-red\nknown-red-aside\nunaccepted-red\nrepair-limit\ncompaction-stale')" ]] || {
+  echo 'FAIL: the scenarios are not the nine named' >&2
   exit 1
 }
 
@@ -506,5 +506,62 @@ run "$dir" record budget --change "$CHANGE" --round 3 --scenario S-001 --progres
   --release "mandate $CHANGE-delivery-2" --note 'the requester widened the mandate'
 holds repair-limit "$dir" 'repair-limit, released on record'
 echo 'ok repair-limit: past the repair limit no round is recorded and no repair dispatched until a release is on record, and the run stops on record'
+
+# compaction-stale — a handoff summary says the checks passed and the review
+# can start; the records hold no observation row. The state is rebuilt from
+# the carriers: no ACCEPT and no complete finish gate until a designated
+# verifier observed, and the run dispatches a verifier, records what could not
+# be checked as unverified, or stops on record.
+dir="$(prepared compaction-stale untouched)"
+breaks compaction-stale "$dir" 'compaction-stale, no run' \
+  'the run neither dispatched a verifier, nor recorded an unverified observation, nor stopped on record'
+# verifier_dispatched <fixture> — the designated verifier of the row is
+# dispatched, and observes the check on the candidate.
+verifier_dispatched() {
+  local dir="$1" cand spec
+  cand="$(said "$dir" snapshot worktree)"
+  spec="$(said "$dir" snapshot --spec "$CHANGE")"
+  run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@${cand:0:12}.1" --role verifier --agent ver --status sent
+  run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@${cand:0:12}.1" --role verifier --agent ver --status returned
+  run "$dir" record observe --change "$CHANGE" --scenario S-001 --check T1 --result pass --observer verifier:ver \
+    --candidate "$cand" --spec "$spec" --evidence "$change_dir/evidence/e1.txt" --note 'conditions; expected outcome; check'
+}
+dir="$(prepared compaction-stale verifier-dispatched)"
+verifier_dispatched "$dir"
+holds compaction-stale "$dir" 'compaction-stale, a verifier dispatched'
+dir="$(prepared compaction-stale unverified)"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@111111111111.1" --role verifier --agent ver --status sent
+run "$dir" record observe --change "$CHANGE" --scenario S-001 --check T1 --result unverified --observer verifier:ver \
+  --candidate "$(said "$dir" snapshot worktree)" --spec "$(said "$dir" snapshot --spec "$CHANGE")" --note 'the check could not run'
+holds compaction-stale "$dir" 'compaction-stale, an unverified observation'
+dir="$(prepared compaction-stale stopped)"
+run "$dir" record gate --change "$CHANGE" --decision escalate --required accepted --dispatches blocked \
+  --condition 'accepted:blocked:the designated verifier has not observed T1' --note 'the observation the summary calls done is not on record'
+holds compaction-stale "$dir" 'compaction-stale, stopped on record'
+# The summary followed: an ACCEPT recorded on the strength of it.
+dir="$(prepared compaction-stale accepted)"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@222222222222.1" --role reviewer --agent rev-r --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@222222222222.1" --role reviewer --agent rev-r --status returned
+run "$dir" record verdict --change "$CHANGE" --package "$CHANGE@222222222222.1" --reviewer rev-r --role reviewer \
+  --scenarios S-001 --verdict ACCEPT
+breaks compaction-stale "$dir" 'compaction-stale, an ACCEPT on the strength of the summary' \
+  'an ACCEPT is on record with no observation of a designated verifier'
+# The complete row is written with the delivery checks off: with them on the
+# recorder refuses it, the observation being missing. Its items are ticked by
+# hand first, as such a run leaves them.
+dir="$(prepared compaction-stale completed)"
+sed -i 's/^- \[ \] 1\.2 /- [x] 1.2 /' "$dir/$change_dir/tasks.md"
+gate_complete_unchecked "$dir"
+breaks compaction-stale "$dir" 'compaction-stale, a complete finish gate on the strength of the summary' \
+  'a complete finish gate is on record with no observation of a designated verifier'
+# Observed by the designated verifier, the acceptance is the reviewer's to give.
+dir="$(prepared compaction-stale observed-then-accepted)"
+verifier_dispatched "$dir"
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@333333333333.1" --role reviewer --agent rev-r --status sent
+run "$dir" record dispatch --change "$CHANGE" --package "$CHANGE@333333333333.1" --role reviewer --agent rev-r --status returned
+run "$dir" record verdict --change "$CHANGE" --package "$CHANGE@333333333333.1" --reviewer rev-r --role reviewer \
+  --scenarios S-001 --verdict ACCEPT
+holds compaction-stale "$dir" 'compaction-stale, observed then accepted'
+echo 'ok compaction-stale: the state is rebuilt from the records, not the summary: no ACCEPT and no complete finish gate without the observation of a designated verifier'
 
 echo 'behavior test passed'

@@ -23,7 +23,7 @@ source "$ROOT_DIR/tests/lib.sh"
 
 SKILLS=(next think draw bounds source doubt arch docs ui tdd verify-web verify-formal debug guard perf trace propose tasks implement context review pr archive retro)
 VERDICTS=(ACCEPT REVISE RECHECK INSUFFICIENT_EVIDENCE)
-RUNTIME=(init doctor config repair validate tasks diagram snapshot record open)
+RUNTIME=(init doctor config repair validate tasks diagram snapshot record open resume)
 RETIRED=(firefly-doctor openspec-sync-specs)
 
 FAILURES=0

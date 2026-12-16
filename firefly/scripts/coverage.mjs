@@ -202,38 +202,65 @@ function inspect(map, specIds, groups, spec) {
   return { errors, warnings };
 }
 
+// norm <cell> — a Scenario cell as two of them are compared: the ends trimmed
+// and runs of whitespace collapsed.
+const norm = cell => String(cell ?? '').replace(/\s+/g, ' ').trim();
+
 // cover <map rows> <observation rows> <candidate> <spec> — one result per map
-// row in file order, and the warnings W2 and W3.
+// row in file order, and the warnings W2, W3 and W4. An observation pairs with
+// the map row whose Scenario cell it repeats, as `S-004 (strict)` repeats
+// `S-004 (strict)`. An observation written as the bare ID pairs with a row
+// that has that scenario and check to itself in the map. Where rows share
+// them — branches of one scenario on one check — a bare ID stands for none of
+// them: each row is observed by its own cell, and W4 names the group.
 function cover(map, observations, candidate, spec) {
   const warnings = [];
   const warn = (code, source, message) => warnings.push({ code, source, message });
   const observed = observations.map(row => ({
-    scenario: scenarioId(row.Scenario), check: checkName(row.Check), candidate: row.Candidate.trim(),
+    cell: norm(row.Scenario), scenario: scenarioId(row.Scenario), check: checkName(row.Check), candidate: row.Candidate.trim(),
     spec: version(row.Spec), observer: row.Observer.trim(), status: row.Status.trim(),
   }));
+  const base = (scenario, check) => `${scenario}|${check}`;
+  const groups = new Map();
+  for (const row of map) {
+    const k = base(scenarioId(row.Scenario), checkName(row.Check));
+    groups.set(k, (groups.get(k) ?? 0) + 1);
+  }
+  for (const [k, count] of groups) {
+    if (count > 1) {
+      const [scenario, check] = k.split('|');
+      warn('W4', 'map', `${key(scenario, check)}: ${count} rows of the map share this scenario and check; each is observed by its own Scenario cell, and an observation written as the bare ID stands for none of them`);
+    }
+  }
+  const paired = new Set();
   const rows = map.map(row => {
     const scenario = scenarioId(row.Scenario);
     const check = checkName(row.Check);
-    const found = observed.filter(o => o.scenario === scenario && o.check === check);
+    const cell = norm(row.Scenario);
+    const pairsWith = o => o.scenario === scenario && o.check === check
+      && (o.cell === cell || (o.cell === scenario && groups.get(base(scenario, check)) === 1));
+    const found = observed.filter(o => { if (pairsWith(o)) { paired.add(o); return true; } return false; });
     // A row that cites another spec version makes every observation of it
     // historical, whatever candidate it was made on.
     const current = version(row['Spec version']) === spec
       ? found.filter(o => o.candidate === candidate && o.spec === spec) : [];
     const latest = current.at(-1);
-    const last = found.at(-1) ?? null;
+    const earlier = found.at(-1) ?? null;
     const status = !found.length ? 'missing' : !latest ? 'stale' : latest.status;
+    const last = status === 'stale' && earlier
+      ? { scenario: earlier.scenario, check: earlier.check, candidate: earlier.candidate, spec: earlier.spec, observer: earlier.observer, status: earlier.status }
+      : null;
     if (latest && role(latest.observer) !== row.Verifier.trim()) {
       const named = row.Verifier.trim() || 'no';
       warn('W2', 'map', `${key(scenario, check)}: observed by ${latest.observer}, the map names ${named} verifier`);
     }
-    return { scenario, check, task: row.Task.trim(), verifier: row.Verifier.trim(), status,
-      observer: latest?.observer ?? null, last: status === 'stale' ? last : null };
+    return { scenario, check, cell, task: row.Task.trim(), verifier: row.Verifier.trim(), status,
+      observer: latest?.observer ?? null, last };
   });
-  const keys = new Set(rows.map(row => `${row.scenario}|${row.check}`));
+  // An observation that pairs with no row is an orphan: a check the map does
+  // not name, a label spelled another way, or a bare ID where the rows branch.
   for (const o of observed) {
-    if (!keys.has(`${o.scenario}|${o.check}`)) {
-      warn('W3', 'obs', `${key(o.scenario, o.check)}: orphan, no row of the map names it (${o.status} by ${o.observer})`);
-    }
+    if (!paired.has(o)) warn('W3', 'obs', `${key(o.cell || o.scenario, o.check)}: orphan, no row of the map names it (${o.status} by ${o.observer})`);
   }
   return { rows, warnings };
 }
@@ -247,7 +274,7 @@ function render(report) {
   // value longer than its width still stands apart from the next.
   const column = (text, width) => (text.length < width ? text.padEnd(width) : text) + '  ';
   for (const row of report.rows) {
-    const lead = column(`${row.scenario} / ${row.check}`, 22) + column(`task ${row.task}`, 10) + column(row.verifier, 11);
+    const lead = column(`${row.cell || row.scenario} / ${row.check}`, 22) + column(`task ${row.task}`, 10) + column(row.verifier, 11);
     const tail = row.status === 'missing' ? 'MISSING'
       : row.status === 'stale' ? `STALE  (last: ${row.last.status} on candidate ${short(row.last.candidate)}, spec ${row.last.spec})`
       : `${row.status}   by ${row.observer}`;

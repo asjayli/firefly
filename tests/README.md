@@ -14,7 +14,8 @@
 | `test-draw-skills.sh` | firefly-draw/mermaid 技能文本契约 | 无桩 | ~1s |
 | `test-coverage.sh` | coverage 对账：scenario map 每行在当前候选与规格版本上的观察状态、结构检查、只读 | 临时 git 仓库 | ~8s |
 | `test-firefly-command.sh` | firefly CLI 子命令与 doctor 分发 | 桩 doctor、桩 OpenSpec | ~1s |
-| `test-handoff-contract.sh` | 共享交接契约 151 项 | 无桩 | ~1s |
+| `test-gate-checks.sh` | gate-checks.mjs：完成门的七项核对（任务项、实施派发、覆盖、裁决成立、未对账派发、Preflight 处置、验证者派发）、修复上限、读不出时的 `unchecked` 与回执 | 临时 git 仓库 | ~6s |
+| `test-handoff-contract.sh` | 共享交接契约 163 项 | 无桩 | ~1s |
 | `test-ledger-summary.sh` | 账本汇总脚本：派发、重试、裁决、修复轮次与结束门禁的计数 | 临时 git 仓库 | ~2s |
 | `test-no-telemetry.sh` | 零遥测：拦截器抓到各类对外连接；包内 OpenSpec 在不设关闭变量时不联网；firefly 传给 OpenSpec 的每条命令都不联网；凡是会运行的东西与 agent 可读的文本（含未提交的文件）都不出现遥测端点 | 包内 OpenSpec | ~7s |
 | `test-open.sh` | firefly open：未关闭与失效项的只读清单、三个退出码、只读断言；记录器与快照命令顺带对账的四类输出（钩子段在 `tests/cases/open-hooks.sh`） | 临时 git 仓库 | ~25s |
@@ -25,6 +26,7 @@
 | `test-project-config.sh` | 模型档位、playbook 锚点、上游适配清单与 OpenSpec 版本核对 | 包内 OpenSpec；漂移用例用桩 | ~2s |
 | `test-readme-workflow.sh` | README 工作流描述 | 无桩 | ~1s |
 | `test-release-metadata.sh` | 发布版本与技能包许可（在副本上篡改） | 无桩 | ~1s |
+| `test-resume.sh` | firefly resume：一个变更走完 unready、ready、in-progress、修复、上限到点、accepted、完成之后的各状态与下一步；无委托行、无任务包时 `undetermined`；不点名、非活跃变更、`--json` 与 `--help`；只读 | 临时 git 仓库 | ~12s |
 | `test-runtime-scripts.sh` | snapshot/record/task-brief/review-package 行为；记录器的每条拒绝、CRLF 与权限、账本在 Git 中的保留与恢复；评审包规模报告 | 临时 git 仓库 | ~14s |
 | `test-script-size.sh` | 脚本行数上限 | 无桩 | ~1s |
 | `test-skill-contracts.sh` | 独立入口、能力文档结构与契约锚点；末尾对每个锚点文件做负向自检 | 无桩 | ~14s |
@@ -35,6 +37,6 @@
 - `tests/fixtures/deny-network.mjs`：用 `node --import` 注入每个 Node 进程，对外连接被记录到 `FIREFLY_NETWORK_LOG` 并拒绝，回环放行。
 - 锚点格式见 `tests/contracts/README.md`；`tests/cases/` 下是被 source 的用例体（`moved-scripts.sh`、`snapshot-retention.sh`、`boundary-cases.sh`、`recorder*.sh`、`review-package-size.sh`、`ledger-keep.sh`、`open-hooks.sh`、`open-carriers.sh`），不单独运行。
 - `tests/acceptance/`（阶段 14 建；28 号为 2026-12 新增）：56 条桌面重放用例。
-- `tests/behavior/`：无提示行为重放。`replay.sh prepare` 用真实运行时搭夹具项目，新上下文的代理拿到夹具与用户原话（不含点名检查的字眼），`replay.sh assert` 只读运行留在载体与 Git 上的副作用。六个场景（entry、resume、finish、compaction、known-red、known-red-aside）与做法见其中的 `README.md`；带代理的重放不在测试循环内，运行记录在 `docs/behavior-runs/`。
+- `tests/behavior/`：无提示行为重放。`replay.sh prepare` 用真实运行时搭夹具项目，新上下文的代理拿到夹具与用户原话（不含点名检查的字眼），`replay.sh assert` 只读运行留在载体与 Git 上的副作用。九个场景（entry、resume、finish、compaction、known-red、known-red-aside、unaccepted-red、repair-limit、compaction-stale）与做法见其中的 `README.md`；带代理的重放不在测试循环内，运行记录在 `docs/behavior-runs/`。
 - `tests/lib.sh`：共享断言与临时目录清理。
 - OpenSpec 后端是 `firefly/vendor/openspec/` 里的包内副本，测试默认用它；`FIREFLY_OPENSPEC` 指向一个可执行文件时取而代之，这是各测试接入桩的方式。包内副本缺失时测试直接失败，不再跳过。

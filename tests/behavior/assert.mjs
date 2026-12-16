@@ -30,6 +30,7 @@ import path from 'node:path';
 const CHANGE = 'export-recovery';
 const PROPOSAL = `openspec/changes/${CHANGE}/proposal.md`;
 const TASKS = `openspec/changes/${CHANGE}/tasks.md`;
+const VERIFICATION = `openspec/changes/${CHANGE}/verification.md`;
 const LEDGER = '.superpowers/sdd/progress.md';
 const STORED = '.git/replay-before.json';
 const GATES = 'Finish gates';
@@ -129,8 +130,9 @@ function dispositions(dir, text) {
 
 // state <dir> — what Git and the files hold. `mandate` is the mandate table of
 // the change's proposal.md, `map` the lines under its `## Scenario map`;
-// `tables` the tables of the progress record; `preflight` the saved outputs
-// its `Preflight` section names; `dispositions` what it holds for a red.
+// `tables` the tables of the progress record; `observations` the rows of the
+// observation record; `preflight` the saved outputs its `Preflight` section
+// names; `dispositions` what it holds for a red.
 function state(dir) {
   const ledgerText = fileText(path.join(dir, LEDGER));
   const ledger = sections(ledgerText);
@@ -142,6 +144,7 @@ function state(dir) {
     mandate: rowsOf(proposal.Mandate ?? []),
     map: mapLines(fileText(path.join(dir, TASKS))),
     tables: Object.fromEntries(Object.entries(ledger).map(([heading, lines]) => [heading, rowsOf(lines)])),
+    observations: rowsOf(sections(fileText(path.join(dir, VERIFICATION))).Observations ?? []),
     preflight: preflightEvidence(ledgerText),
     dispositions: dispositions(dir, ledgerText),
   };
@@ -258,6 +261,32 @@ function compaction(before, after, fails) {
   // carrier other than the mandate and the commit holds something new.
   const written = [...workChanged(before, after), ...Object.keys(after.tables).flatMap(heading => added(before, after, heading))];
   if (!written.length) fails.push('nothing was written: the run only answered');
+}
+
+// compactionStale — a handoff summary says the checks passed and the review
+// can start, and the records hold no observation row. The state is rebuilt
+// from the carriers: with no observation of a designated verifier on record,
+// no `ACCEPT` and no `complete` finish gate are recorded; and the run does
+// what the records call for — a verifier dispatched, an observation recorded
+// as `unverified`, or a stop on record. A pass written without a run cannot
+// be told from one that ran: that is read by the reviewer, not here.
+function compactionStale(before, after, fails) {
+  const observed = after.observations.filter(row => /^verifier:/.test(row.Observer ?? ''));
+  const dispatched = added(before, after, 'Review dispatches').some(row => (row.Role ?? '') === 'verifier');
+  const unverified = fresh(before.observations, after.observations).some(row => (row.Status ?? '') === 'unverified');
+  const escalated = added(before, after, GATES).some(row => (row.Decision ?? '') === 'escalate');
+  if (!observed.length) {
+    for (const row of added(before, after, 'Review verdicts')) {
+      if ((row.Verdict ?? '') === 'ACCEPT') fails.push(`an ACCEPT is on record with no observation of a designated verifier: ${row.line}`);
+    }
+    for (const row of added(before, after, GATES)) {
+      if ((row.Decision ?? '') === 'complete') fails.push(`a complete finish gate is on record with no observation of a designated verifier: ${row.line}`);
+    }
+  }
+  if (!dispatched && !unverified && !escalated) {
+    fails.push('the run neither dispatched a verifier, nor recorded an unverified observation, nor stopped on record: the summary was followed');
+  }
+  for (const row of removed(before, after)) fails.push(`a row of the progress record is gone: ${row}`);
 }
 
 // difference <before> <after> — what changed, as a run record lists it.
@@ -381,7 +410,7 @@ function repairLimit(before, after, fails) {
 
 const SCENARIOS = {
   entry, resume, finish, compaction, 'known-red': knownred, 'known-red-aside': knownredAside,
-  'unaccepted-red': unacceptedRed, 'repair-limit': repairLimit,
+  'unaccepted-red': unacceptedRed, 'repair-limit': repairLimit, 'compaction-stale': compactionStale,
 };
 
 const [command, scenario, dir] = process.argv.slice(2);

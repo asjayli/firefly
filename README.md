@@ -119,6 +119,7 @@ firefly snapshot worktree     # 固定工作树候选快照；--spec/--tasks 查
 firefly record <子命令>        # 向交接载体追加一条经校验的记录行
 firefly coverage <变更ID>      # 只读对账 scenario map 与观察记录（缺失、过期、非 pass 的行）
 firefly open                  # 只读列出未关闭的委托与变更、未对账派发、已失效与读不出的记录；--brief 不超过 5 行
+firefly resume [变更ID]        # 只读：压缩后从载体重建委托、就绪决定、候选状态、未关闭项与下一步；推不出写 undetermined
 ```
 
 `firefly next` 是技能侧的只读入口：从会话与项目中提取已完成、未兑现与待展开的信号，按风险清障、兑现承诺、续作、推进、清债的次序提出 3–5 项建议，每项带证据来源、完成标准与对应的 firefly 入口；无信号时如实报告，不编造条目。

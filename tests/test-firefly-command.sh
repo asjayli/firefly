@@ -51,6 +51,9 @@ EOF
 cat > "$runtime_dir/open.mjs" <<'EOF'
 console.log(`open ${process.argv.slice(2).join(' ')}`);
 EOF
+cat > "$runtime_dir/resume.mjs" <<'EOF'
+console.log(`resume ${process.argv.slice(2).join(' ')}`);
+EOF
 
 # A stub per runtime script, echoing its own name and the arguments it got.
 for command in bootstrap-project.sh list-change-tasks.sh firefly-diagram.sh firefly-snapshot.sh firefly-record.sh manage.sh; do
@@ -75,6 +78,9 @@ assert_contains "$coverage_output" "coverage export-report --root project --json
 
 open_output="$("$runtime_dir/firefly" open --root project --json)"
 assert_contains "$open_output" "open --root project --json"
+
+resume_output="$("$runtime_dir/firefly" resume c1 --root project --json)"
+assert_contains "$resume_output" "resume c1 --root project --json"
 
 diagram_output="$("$runtime_dir/firefly" diagram feature-name out-dir)"
 assert_contains "$diagram_output" "firefly-diagram feature-name out-dir"

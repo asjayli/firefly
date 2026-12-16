@@ -133,7 +133,7 @@ const waiting = gate => (gate?.Decision === 'wait' ? [...gate.Conditions.matchAl
 
 // change <project> <ledger tables> <drill records> <id> <candidate> — what
 // the carriers say about one active change.
-function change(project, ledger, records, id, candidate) {
+export function change(project, ledger, records, id, candidate) {
   const dir = path.join(project, 'openspec', 'changes', id);
   const tasks = text(project, path.join(dir, 'tasks.md'));
   const mandates = table(text(project, path.join(dir, 'proposal.md')), 'Mandate')?.rows ?? [];
@@ -229,12 +229,13 @@ function mandateFacts(ledger, gates) {
   });
 }
 
-// sweep <project> [without] — the open items of the project, from its
-// carriers. `without` leaves out the change or the mandate a row is being
-// recorded for: a hook lists what else is open.
-function sweep(project, without = {}) {
+// sweep <project> [without] [candidate] — the open items of the project, from
+// its carriers. `without` leaves out the change or the mandate a row is being
+// recorded for: a hook lists what else is open. `candidate` is the worktree
+// snapshot taken by a caller that has it (firefly resume compares the same
+// one with what the records cite).
+export function sweep(project, without = {}, candidate = snapshot(project, ['worktree'], '当前候选')) {
   const env = environment(project);
-  const candidate = snapshot(project, ['worktree'], '当前候选');
   const progress = ledgerText(project);
   const found = ledger(progress);
   const records = drills(progress);

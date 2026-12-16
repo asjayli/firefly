@@ -28,8 +28,9 @@
 +input: Git states where the change actually is
 +input: The verification record states on which candidate what was observed
 +input: never a source of facts
-# On resumption the open listing comes first, then each item it names.
-+input: run it first, then read the pending items named above and each item it names
+# On resumption the command that reads the carriers comes first, then each
+# item it names.
++input: `firefly resume` reads the open items and the recorded candidate from these carriers, the candidate state with them; run it first
 # A correction recorded in the minutes is applied by the successor from its first step.
 +input: a successor applies them from its first step
 +input: Keep the resident context in view
